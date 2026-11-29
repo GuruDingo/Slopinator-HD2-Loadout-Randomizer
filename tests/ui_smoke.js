@@ -662,8 +662,8 @@ function check(label, cond, extra) {
   const soa = shownNames();
   check("searching a warbond name lists that warbond's items", soa.includes("R-40 Sightliner") && soa.includes("G-11 Caltrops") && soa.length === 5 && Array.from(doc.querySelectorAll("#gear-list .wb-block")).filter((b) => !b.hidden).length === 1, soa.join(", "));
   search("hangar eagle");
-  check("words combine: 'hangar eagle' -> the Hangar's Eagles only", shownNames().length === 7 && shownNames().every((n) => /^Eagle/.test(n)), shownNames().join(", "));
-  check("a filter note appears", !$("gear-filter-note").hidden && /7 items shown/.test($("gear-filter-note").textContent), $("gear-filter-note").textContent);
+  check("words combine: 'hangar eagle' -> the Hangar's Eagles only", shownNames().length === 8 && shownNames().every((n) => /^Eagle/.test(n)), shownNames().join(", "));
+  check("a filter note appears", !$("gear-filter-note").hidden && /8 items shown/.test($("gear-filter-note").textContent), $("gear-filter-note").textContent);
   search("eagle");
   const hangar = blockBlock("Hangar");
   click(hangar.querySelector("[data-block-all]"));
@@ -681,7 +681,7 @@ function check(label, cond, extra) {
   search("");
   check("filter note hidden again when the search is cleared", $("gear-filter-note").hidden);
   click(hangar.querySelector("[data-block-all]"));
-  check("Block All with no search blocks the whole warbond", hangar.querySelectorAll(".gear-row.is-blocked").length === 11);
+  check("Block All with no search blocks the whole warbond", hangar.querySelectorAll(".gear-row.is-blocked").length === 12);
   click(hangar.querySelector("[data-block-none]"));
   check("Block None with no search clears the whole warbond", hangar.querySelectorAll(".gear-row.is-blocked").length === 0);
   $("gear-search").value = "autocannon"; $("gear-search").dispatchEvent(new win.Event("input", { bubbles: true }));
@@ -694,7 +694,7 @@ function check(label, cond, extra) {
 
   check("Super Citizen/Event Rewards: MP-98 first, then the Incinerator FRV in slot 2, then the event items in release order", (() => {
     const names = Array.from(blockBlock("Super Citizen/Event Rewards").querySelectorAll("input[data-item]")).map((i) => i.getAttribute("data-item"));
-    return names.join("|") === "MP-98 Knight|M-104 Incinerator FRV|R-4 Hyena|Eagle Gas Airstrike|TD-110 Maelstrom|AR-23L Liberator Legacy";
+    return names.join("|") === "MP-98 Knight|M-104 Incinerator FRV|R-4 Hyena|TD-110 Maelstrom|AR-23L Liberator Legacy";
   })());
   check("the merged warbond sits directly below Superstore", (() => {
     const labels = Array.from(doc.querySelectorAll("#gear-list > .wb-block > .wb-header .wb-name")).map((e) => e.textContent);
