@@ -6,8 +6,18 @@
 (function () {
   "use strict";
 
-  var DATA = globalThis.HD2_DATA;
   var Engine = globalThis.HD2Engine;
+  // Anything whose release date (in the CSVs) is after today stays out of the page until that day: it is cut from the data before the
+  // rest of the page reads it, so My Gear, the totals, the rules and the rolls never see it. Today is the visitor's own calendar date;
+  // `HD2_TODAY` (YYYY-MM-DD, set before this script runs) overrides it, which is how the tests pick a day.
+  function todayText() {
+    var o = globalThis.HD2_TODAY;
+    if (typeof o === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o)) return o;
+    var d = new Date(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  }
+  var DATA = Engine.releasedOnly(globalThis.HD2_DATA, todayText());
+  globalThis.HD2_DATA = DATA;
   var engine = Engine.create(DATA);
 
   // ---------------------------------------------------------------------------
@@ -387,17 +397,22 @@
     if (lastRun) lastRun.entries.forEach(function (e) { if (e !== entry && e.lo.booster && !e.lo.booster.empty) taken.add(e.lo.booster.name); });
     return taken;
   }
+  // The "At most 1 vehicle" rule also counts a booster tagged vehicle (FRV Support). It applies unless the rule was removed or replaced.
+  // `disabled` = the rule ids removed for the run (the run on screen when left out).
+  function vehicleCapOn(disabled) { return (disabled || (lastRun ? lastRun.disabledRules : []) || []).indexOf("capVehicle") === -1; }
+  function isVehicleBooster(b) { return !!b && !b.empty && (b.tags || []).indexOf("vehicle") !== -1; }
   function pickX(kind, faction, o) {
     var list = (kind === "passive" ? PASSIVES : BOOSTERS).filter(xInPool);
-    var r = engine.pickExtra(list, { faction: faction, avoid: o && o.avoid && !o.avoid.empty ? o.avoid.name : null, taken: o && o.taken, items: o && o.items, passive: o && o.passive });
+    var r = engine.pickExtra(list, { faction: faction, avoid: o && o.avoid && !o.avoid.empty ? o.avoid.name : null, taken: o && o.taken, items: o && o.items, passive: o && o.passive,
+      vehicleCap: kind === "booster" && vehicleCapOn(o && o.disabled) });
     return r ? r.item : emptyExtra(kind);
   }
   function loItems(lo) { return [lo.primary, lo.secondary, lo.throwable].concat(lo.strategems || []); }
-  function attachExtras(lo, faction, taken, forced) {
+  function attachExtras(lo, faction, taken, forced, disabled) {
     if (!extrasOn()) { lo.passive = null; lo.booster = null; return; }
     forced = forced || {};
     lo.passive = forced.passive || pickX("passive", faction, { items: loItems(lo) });
-    lo.booster = forced.booster || pickX("booster", faction, { taken: taken, items: loItems(lo), passive: lo.passive });
+    lo.booster = forced.booster || pickX("booster", faction, { taken: taken, items: loItems(lo), passive: lo.passive, disabled: disabled });
     if (!lo.booster.empty) taken.add(lo.booster.name);
   }
   function xStatus(e) {
@@ -590,7 +605,8 @@
     var excluded = excludedNames();
     // Anything held fixed stays even if you blocked it since (it's already on screen).
     Object.keys(callLocks).forEach(function (k) { excluded.delete(callLocks[k].name); });
-    var base = { faction: lastRun.faction, locks: callLocks, requirements: lastRun.requirements, disabledRules: lastRun.disabledRules, customRules: lastRun.customRules, weights: lastRun.weights };
+    var base = { faction: lastRun.faction, locks: callLocks, requirements: lastRun.requirements, disabledRules: lastRun.disabledRules, customRules: lastRun.customRules, weights: lastRun.weights,
+      boosterVehicle: vehicleCapOn() && isVehicleBooster(entry.lo.booster) };   // the booster stays, so a vehicle one already is this build's vehicle
     var lo = null, note = null;
     try {
       var ex = new Set(excluded);
@@ -1685,8 +1701,9 @@
         var made = engine.generateLoadoutRelaxed({
           faction: faction, locks: locks,
           requirements: state.requirements, excluded: excluded, disabledRules: disabledList(), customRules: state.customRules, weights: state.weights,
+          boosterVehicle: i === 0 && extrasOn() && vehicleCapOn(disabledList()) && isVehicleBooster(xLocks.booster),   // a locked vehicle booster is known first
         });
-        attachExtras(made, faction, takenB, { passive: xLocks.passive, booster: i === 0 ? xLocks.booster : null });
+        attachExtras(made, faction, takenB, { passive: xLocks.passive, booster: i === 0 ? xLocks.booster : null }, disabledList());
         loadouts.push(made);
       } catch (e) {
         if (!(e instanceof Engine.GenerationError)) throw e;

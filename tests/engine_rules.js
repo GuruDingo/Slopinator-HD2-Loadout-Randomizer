@@ -300,7 +300,11 @@ test("armor_pen: every weapon has valid armor-penetration data, and so does ever
   // stratagems that do no damage (smoke, shields, supply, mobility) have no value
   const noAttack = new Set(["Eagle Smoke Strike", "Orbital Smoke Strike", "B-1 Supply Pack", "LIFT-850 Jump Pack", "SH-20 Ballistic Shield Backpack", "SH-32 Shield Generator Pack", "SH-51 Directional Shield", "LIFT-860 Hover Pack", "LIFT-182 Warp Pack", "FX-12 Shield Generator Relay"]);
   const weapon = new Set(["primary", "secondary", "throwable", "support"]);
+  // An item that is announced but not out yet (release_date in the future) may still be missing its numbers: they are filled in
+  // once the wiki has them. From its release day on it must have them.
+  const today = new Date().toISOString().slice(0, 10);
   globalThis.HD2_DATA.items.forEach((i) => {
+    if (i.released && i.released > today && !i.armorPen.length) return;
     if (weapon.has(i.cat)) {
       assert(Array.isArray(i.armorPen) && i.armorPen.length >= 1 && i.armorPen.length <= 2, i.name + " " + JSON.stringify(i.armorPen));
       i.armorPen.forEach((n) => assert(Number.isInteger(n) && n >= -1 && n <= 11, i.name + " " + n));
@@ -547,7 +551,7 @@ test("Groups are tags now: noammo drives the supply rule, nonexp the support cap
   const items = HD2Engine.create(HD2_DATA).pools;
   const all = items.primaries.concat(items.secondaries, items.throwables, items.strategems);
   const noammo = all.filter((i) => HD2Engine.has(i, "noammo"));
-  assert.strictEqual(noammo.length, 20);
+  assert.strictEqual(noammo.length, 21);
   assert(noammo.every((i) => (HD2Engine.has(i, "charge") || HD2Engine.has(i, "expendable")) && (["primary", "secondary", "support"].includes(i.cat) || HD2Engine.has(i, "rover"))), "noammo only on charge / expendable weapons and Rovers");
   assert(HD2Engine.SELECTOR_GROUPS === undefined, "there are no selector groups any more");
   const old = HD2Engine.normalizeRule({ when: [{ sel: "grp:noAmmo", scope: "all", min: 2 }], must: { sel: "tag:supply", scope: "strats", max: 0 } });
@@ -845,6 +849,86 @@ test("pickExtra with no items: every general / tagless entry shows up, niche one
   const dead = list.filter(e => (e.tags || []).length && ((e.role || "general") === "niche" || e.role === "firebomb"));
   assert(live.every(e => seen.has(e.name)), "every general / tagless passive is reachable");
   assert(dead.every(e => !seen.has(e.name)), "a niche passive with tags never rolls on an empty loadout");
+});
+
+// ---- vehicle boosters count towards the one-vehicle limit ----
+const hasVehicleStrat = (l) => l.strategems.some((x) => x.cat === "vehicle");
+test("the data has FRV Support boosters tagged vehicle (the tag the rule keys on)", () => {
+  const v = globalThis.HD2_DATA.boosters.filter((b) => (b.tags || []).includes("vehicle"));
+  assert(v.length >= 3, "vehicle boosters: " + v.map((b) => b.name));
+});
+test("pickExtra with vehicleCap: a vehicle booster is skipped while the loadout holds a vehicle, and only then", () => {
+  const veh = { name: "FRV Support", tags: ["vehicle"] }, plain = { name: "plain", tags: [] };
+  const withVehicle = [{ cat: "vehicle", tags: ["vehicle", "frv"] }], without = [{ cat: "primary", tags: ["smg"] }];
+  for (let i = 0; i < 400; i++) assert.strictEqual(engine.pickExtra([veh, plain], { items: withVehicle, vehicleCap: true }).item, plain, "second vehicle rolled");
+  near(shareOf([veh, plain], { items: without, vehicleCap: true }, veh), 1 / 3, "no vehicle in the loadout: the booster rolls (weight 1 against 2)");
+  assert(shareOf([veh, plain], { items: withVehicle }, veh, 4000) > 0.2, "with the cap off (no vehicleCap) it rolls like any entry");
+  assert.strictEqual(engine.pickExtra([veh], { items: withVehicle, vehicleCap: true }).item, veh, "when it is the only booster owned it is still used (the cap is best-effort here)");
+});
+test("boosterVehicle: no vehicle stratagem is rolled, but a locked one stays", () => {
+  let plainHad = 0;
+  for (let i = 0; i < 400; i++) {
+    assert(!hasVehicleStrat(engine.generateLoadoutRelaxed({ faction: "any", boosterVehicle: true })), "vehicle rolled next to a vehicle booster");
+    if (hasVehicleStrat(engine.generateLoadoutRelaxed({ faction: "any" }))) plainHad++;
+  }
+  assert(plainHad > 20, "sanity: without the option vehicles do roll (" + plainHad + " of 400)");
+  const locks = { strat1: pick("M-102 Gunner FRV") };
+  for (let i = 0; i < 100; i++) {
+    const l = engine.generateLoadoutRelaxed({ faction: "any", boosterVehicle: true, locks });
+    assert.strictEqual(l.strategems.filter((x) => x.cat === "vehicle").length, 1, "the locked vehicle is the only one");
+    assert.strictEqual(l.strategems[0].name, "M-102 Gunner FRV");
+  }
+});
+test("boosterVehicle: removing the 'At most 1 vehicle' rule or asking for vehicles overrides it", () => {
+  let off = 0, req = 0;
+  for (let i = 0; i < 600; i++) {
+    if (hasVehicleStrat(engine.generateLoadoutRelaxed({ faction: "any", boosterVehicle: true, disabledRules: ["capVehicle"] }))) off++;
+    if (hasVehicleStrat(engine.generateLoadoutRelaxed({ faction: "any", boosterVehicle: true, requirements: { vehicle: { min: 1 } } }))) req++;
+  }
+  assert(off > 20, "rule removed: vehicles roll again (" + off + ")");
+  assert.strictEqual(req, 600, "'Vehicle >= 1' still gets its vehicle");
+});
+
+// ---- releasedOnly: nothing shows before its release date ----
+test("releasedOnly hides entries dated after today, keeps undated ones, and is pure", () => {
+  const mk = (id, released, extra) => Object.assign({ id: String(id), name: "n" + id, released, warbond: "base", tags: [], factions: ["any"] }, extra || {});
+  const data = {
+    warbonds: [{ key: "base", name: "Base" }, { key: "superstore", name: "S" }, { key: "new", name: "New" }, { key: "mixed", name: "Mixed" }],
+    items: [mk(1, "2024-01-01"), mk(2, ""), mk(3, "2026-12-08", { warbond: "new" }), mk(4, "2026-12-08", { warbond: "mixed" }),
+            mk(5, "2026-12-08", { warbond: "superstore", releaseWith: "new" }), mk(6, "2026-12-01", { warbond: "superstore", releaseWith: "new" })],
+    armor: [mk(1, "2026-12-08", { warbond: "new", passive: "OnlyNew" }), mk(2, "2024-01-01", { warbond: "mixed", passive: "Old" })],
+    boosters: [mk(1, "2026-12-08", { warbond: "mixed" }), mk(2, "2026-12-09", { warbond: "mixed" })],
+    passives: [{ id: "1", name: "OnlyNew" }, { id: "2", name: "Old" }, { id: "3", name: "Orphan" }],
+    tags: [{ tag: "x" }], images: { a: "b" },
+  };
+  const copy = JSON.stringify(data);
+  const day = HD2Engine.releasedOnly(data, "2026-12-07");
+  assert.deepStrictEqual(day.items.map((i) => i.id), ["1", "2", "6"], "items");
+  assert.deepStrictEqual(day.warbonds.map((w) => w.key), ["base", "superstore", "mixed"], "'new' has nothing out yet; 'mixed' has an old armor");
+  assert.deepStrictEqual(day.armor.map((a) => a.id), ["2"]);
+  assert.deepStrictEqual(day.boosters, [], "both boosters are still in the future");
+  assert.deepStrictEqual(day.passives.map((p) => p.name), ["Old", "Orphan"], "a passive only a future armor carries is hidden; one no armor carries is left alone");
+  assert.strictEqual(day.items.find((i) => i.id === "6").releaseWith, "", "a Superstore item dated earlier than its hidden warbond loses the link");
+  assert.deepStrictEqual(day.tags, data.tags); assert.deepStrictEqual(day.images, data.images);
+  assert.strictEqual(JSON.stringify(data), copy, "the input is untouched");
+  const out = HD2Engine.releasedOnly(data, "2026-12-08");
+  assert.deepStrictEqual(out.items.map((i) => i.id), ["1", "2", "3", "4", "5", "6"], "on the day itself everything dated that day is in");
+  assert.deepStrictEqual(out.boosters.map((b) => b.id), ["1"], "...but the booster dated the next day is not");
+  assert.deepStrictEqual(out.warbonds.map((w) => w.key), ["base", "superstore", "new", "mixed"]);
+  assert.strictEqual(HD2Engine.releasedOnly(data, "2099-01-01").items.length, 6);
+  assert.strictEqual(HD2Engine.releasedOnly(data, undefined), data, "no date: nothing is hidden");
+  assert.strictEqual(HD2Engine.releasedOnly(data, "not a date"), data);
+});
+test("an engine made from the data as of before a release never rolls the new items", () => {
+  const D = globalThis.HD2_DATA, hd = D.items.filter((i) => i.warbond === "helldrivers");
+  assert(hd.length >= 2, "the Helldrivers warbond has items");
+  const early = HD2Engine.releasedOnly(D, hd.map((i) => i.released).sort()[0].replace(/\d\d$/, (d) => String(Number(d) - 1).padStart(2, "0")));
+  assert(early.items.length === D.items.length - hd.length && !early.warbonds.some((w) => w.key === "helldrivers"));
+  const e2 = HD2Engine.create(early);
+  for (let i = 0; i < 300; i++) {
+    const l = e2.generateLoadoutRelaxed({ faction: "any" });
+    [l.primary, l.secondary, l.throwable].concat(l.strategems).forEach((x) => assert(x.warbond !== "helldrivers", x.name));
+  }
 });
 
 console.log("\n" + passed + " engine rule tests passed" + (process.exitCode ? " (with failures)" : ""));
