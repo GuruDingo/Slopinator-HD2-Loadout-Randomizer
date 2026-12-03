@@ -36,7 +36,8 @@ globalThis.HD2_DATA = {
   {"key":"40k","name":"Warhammer 40k"},
   {"key":"ironclad_democracy","name":"Ironclad Democracy"},
   {"key":"scope_of_authority","name":"Scope of Authority"},
-  {"key":"helldrivers","name":"Helldrivers"}
+  {"key":"helldrivers","name":"Helldrivers"},
+  {"key":"dune","name":"Dune"}
  ],
  "items": [
   {"id":"1","cat":"primary","name":"AR-23 Liberator","nicknames":["ar-23 liberator","ar-23","liberator"],"tags":["assault rifle","chaff","panic"],"factions":["any"],"warbond":"base","released":"2024-02-08","imgUrl":"https://helldivers.wiki.gg/images/AR-23_Liberator_Primary_Render.png","armorPen":[2],"menuOrder":null,"alwaysOwned":false,"releaseWith":""},
