@@ -113,7 +113,9 @@
   "110": {"name": "SR-64 Cinderblock"},
   "111": {"name": "AF-52 Lockdown"},
   "112": {"name": "I-44 Salamander"},
-  "113": {"name": "O-2 Heavy Operator"}
+  "113": {"name": "O-2 Heavy Operator"},
+  "114": {"name": "KDM-763 Pacesetter"},
+  "115": {"name": "KDM-73 Dragoon"}
  },
  "passives": {
   "1": {"name": "Stationary Shroud"},
@@ -169,6 +171,9 @@
   "17": {"name": "Stun Pods"},
   "18": {"name": "Concealed Insertion"},
   "19": {"name": "Surplus EAT Allocation"},
-  "20": {"name": "Integrated Extinguishers"}
+  "20": {"name": "Integrated Extinguishers"},
+  "21": {"name": "FRV Support: Supply"},
+  "22": {"name": "FRV Support: Gunner"},
+  "23": {"name": "FRV Support: Incinerator"}
  }
 }

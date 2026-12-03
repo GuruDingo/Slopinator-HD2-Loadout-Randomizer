@@ -2,7 +2,7 @@ id,name,description,tags,factions,img_url,armor_count,role
 1,Stationary Shroud,"-35% weapon sway when aiming, -15% movement noise, 75% less noticeable when still and crouched/prone","marksman rifle,stealth",any,https://helldivers.wiki.gg/images/Stationary_Shroud_Armor_Passive_Icon.svg,3,niche
 2,Blunt-Force Mitigation,"Resist knockdown, 30% less impact/collision damage, higher armor rating",frv,any,https://helldivers.wiki.gg/images/Blunt-Force_Mitigation_Armor_Passive_Icon.svg,3,
 3,True Grit,"Support weapon reload +30%, better ergonomics","recoil_support,ergo",any,https://helldivers.wiki.gg/images/True_Grit_Armor_Passive_Icon.svg,2,niche
-4,Kinetic Displacement Mitigation,"50% fire resistance, 50% chance to avoid grievous limb injury, 30% less impact damage","self_fire,frv",any,https://helldivers.wiki.gg/images/Kinetic_Displacement_Mitigation_Armor_Passive_Icon.svg,1,niche
+4,Kinetic Displacement Mitigation,"50% fire resistance, 50% chance to avoid grievous limb injury, 30% less impact damage","self_fire,frv",any,https://helldivers.wiki.gg/images/Kinetic_Displacement_Mitigation_Armor_Passive_Icon.svg,3,niche
 5,Oxygenator,"Faster walk/run speed, longer and faster slides",jump,any,https://helldivers.wiki.gg/images/Oxygenator_Armor_Passive_Icon.svg,3,
 6,"Concussive Padding, Grenadier","50% explosive resistance, +2 throwables","self_explosive,ammo_throw",any,https://helldivers.wiki.gg/images/Concussive_Padding_Armor_Passive_Icon.svg,1,niche
 7,"Concussive Padding, Hazmat","50% explosive resistance, 25% gas resistance, -30% sidearm recoil","self_explosive,self_gas,sidearm",any,https://helldivers.wiki.gg/images/Concussive_Padding_Armor_Passive_Icon.svg,1,niche

@@ -19,3 +19,6 @@ id,name,description,tags,factions,warbond,img_url,release_date,notes,role
 18,Concealed Insertion,Smoke at drop,stealth,any,redacted_regiment,https://helldivers.wiki.gg/images/Concealed_Insertion_Booster_Icon.svg,2026-01-22,P3,niche
 19,Surplus EAT Allocation,Two free EAT uses,,any,ironclad_democracy,https://helldivers.wiki.gg/images/Surplus_EAT_Allocation_Booster_Icon.svg,2026-09-22,P2,
 20,Integrated Extinguishers,Extinguishes fire automatically,self_fire,any,ironclad_democracy,https://helldivers.wiki.gg/images/Integrated_Extinguishers_Booster_Icon.svg,2026-09-22,P3,niche
+21,FRV Support: Supply,Deploys Supply FRV,vehicle,any,helldrivers,,2026-12-08,,
+22,FRV Support: Gunner,Deploys Gunner FRV,vehicle,any,helldrivers,,2026-12-09,,
+23,FRV Support: Incinerator,Deploys Incinerator FRV,vehicle,any,helldrivers,,2026-12-10,,

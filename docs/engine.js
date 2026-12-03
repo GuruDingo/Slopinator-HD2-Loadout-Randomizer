@@ -10,7 +10,8 @@
  *   - chaff / med / armor counts may differ by at most 3
  *   - support: max 1 non-expendable, max 2 expendable, never mixed, at least 1 total
  *   - exactly 1 backpack-slot item; hand-held shields need a one-handed primary or a melee weapon
- *   - max 1 vehicle, max 2 eagle, max 1 mine stratagem - but a "Require N+ <tag>" request for that same tag
+ *   - max 1 vehicle, max 2 eagle, max 1 mine stratagem (a booster tagged `vehicle`, such as an FRV Support booster, counts as the
+ *     build's vehicle: see `boosterVehicle` and pickExtra's `vehicleCap`) - but a "Require N+ <tag>" request for that same tag
  *     (eagle, mines, vehicle/frv/tank/mech, backpack, expendable) overrides the cap, so "Eagle >= 3" can be met
  *   - IN-GAME LIMITS that nothing overrides: at most one FRV, one tank and one exosuit (mech)
  *   - supply stratagems are blocked once 2+ "no-ammo" items (the noammo tag) are present
@@ -405,7 +406,9 @@
     // -- One build attempt ----------------------------
     // `seed` (optional) = { primary, secondary, throwable, strats: [4] }: instead of rolling the unlocked slots, use these items and
     // only check them (the stratagems must still pass the fill-time caps, in slot order). Used by the repair step below.
-    function tryBuild(faction, ownedSet, locks, requirementsIn, excluded, disabledIn, customIn, seed, weightsIn) {
+    // boosterVehicle: the booster the loadout carries is a vehicle (tagged `vehicle`), which takes the build's one vehicle place, so no
+    // vehicle stratagem is rolled (a locked one still stays: locks win, and the "At most 1 vehicle" rule can be removed or overridden).
+    function tryBuild(faction, ownedSet, locks, requirementsIn, excluded, disabledIn, customIn, seed, weightsIn, boosterVehicle) {
       var requirements = normalizeRequirements(requirementsIn); // tag -> { min?, max? }
       var customRules = normalizeRules(customIn);                // the player's own generic rules (scoped counts, if/then)
       var disabled = disabledIn instanceof Set ? disabledIn : new Set(disabledIn || NO_RULES_OFF);
@@ -478,7 +481,7 @@
       var st = {
         supportExpend: lockedStrats.filter(function (s) { return s && s.cat === "support" && has(s, "expendable"); }).length,
         backpack: lockedStrats.some(function (s) { return s && has(s, "backpack"); }),
-        vehicle: lockedStrats.some(function (s) { return s && s.cat === "vehicle"; }),
+        vehicle: !!boosterVehicle || lockedStrats.some(function (s) { return s && s.cat === "vehicle"; }),
         eagle: lockedStrats.filter(function (s) { return s && has(s, "eagle"); }).length,
         mine: lockedStrats.filter(function (s) { return s && has(s, "mines"); }).length,
         frv: lockedStrats.filter(function (s) { return s && has(s, "frv"); }).length,
@@ -741,6 +744,7 @@
         excluded: opts.excluded instanceof Set ? opts.excluded : new Set(opts.excluded || []),
         maxAttempts: opts.maxAttempts || 1000,
         repair: opts.repair !== false,
+        boosterVehicle: !!opts.boosterVehicle,
       };
     }
 
@@ -750,7 +754,7 @@
     function attempt(faction, o) {
       var best = null;
       for (var n = 0; n < o.maxAttempts; n++) {
-        var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, null, o.weights);
+        var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, null, o.weights, o.boosterVehicle);
         if (!c) continue;
         if (!c.unmet.length) return c;
         if (!best || c.score < best.score) best = c;
@@ -775,7 +779,7 @@
       for (var round = 0; round < REPAIR_ROUNDS && cur.unmet.length; round++) {
         var bestC = null, ties = 0;
         var consider = function (seed) {
-          var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, seed, o.weights);
+          var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, seed, o.weights, o.boosterVehicle);
           if (!c || c.score >= cur.score) return;
           if (!bestC || c.score < bestC.score) { bestC = c; ties = 1; }
           else if (c.score === bestC.score) { ties++; if (rng() * ties < 1) bestC = c; }   // keep a random one of the equally good swaps
@@ -860,7 +864,9 @@
 
     // Picks one armor passive or booster from `list` (the ones in the player's pool). Items marked for other factions are skipped
     // while any fit the faction; `o.taken` (a Set of names, e.g. the boosters squadmates already carry) and `o.avoid` (a name, e.g.
-    // the one being rerolled) are skipped as long as something else is left. Returns { item, offFaction } or null for an empty list.
+    // the one being rerolled) are skipped as long as something else is left. So are boosters tagged `vehicle` (FRV Support) when
+    // `o.vehicleCap` is set (the "At most 1 vehicle" rule is on) and `o.items` already holds a vehicle stratagem: the booster would be a
+    // second vehicle. Returns { item, offFaction } or null for an empty list.
     function pickExtra(list, o) {
       o = o || {};
       var cands = (list || []).filter(function (e) { return (e.factions || ["any"]).indexOf("none") === -1; });
@@ -898,6 +904,7 @@
       var live = cands.filter(function (e) { return weights.get(e) > 0; });
       if (live.length) cands = live;   // a weight of 0 stays 0 as long as anything else can roll
       function without(test) { var rest = cands.filter(function (e) { return !test(e); }); return rest.length ? rest : cands; }
+      if (o.vehicleCap && items.some(function (it) { return it && it.cat === "vehicle"; })) cands = without(function (e) { return (e.tags || []).indexOf("vehicle") !== -1; });
       if (o.taken) cands = without(function (e) { return o.taken.has(e.name); });
       if (o.avoid) cands = without(function (e) { return e.name === o.avoid; });
       var pick = live.length ? weightedChoice(cands, function (e) { return weights.get(e); }) : randomChoice(cands);
@@ -915,8 +922,47 @@
     };
   }
 
+  // The data as it stands on `today` (YYYY-MM-DD): anything with a release date after it is left out until that day, so a new weapon,
+  // armor or booster that has a date set in the CSV only shows up once it is out. Items, armor and boosters with no date are always
+  // there. A warbond whose every entry is still in the future is left out too, and so is an armor passive whose every armor is. A
+  // Superstore entry that came out with a hidden warbond just loses that link (`releaseWith`) and stays in the Superstore.
+  // Returns `data` itself when `today` isn't a date (nothing is hidden). Pure: never changes the data it is given.
+  function releasedOnly(data, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) return data;
+    var hidden = 0, hiddenIn = {}, shownIn = {};
+    function split(list) {
+      return (list || []).filter(function (e) {
+        var future = !!e.released && e.released > today;
+        if (future) { hidden++; hiddenIn[e.warbond] = true; } else shownIn[e.warbond] = true;
+        return !future;
+      });
+    }
+    var out = Object.assign({}, data);
+    out.items = split(data.items);
+    if (data.armor) out.armor = split(data.armor);
+    if (data.boosters) out.boosters = split(data.boosters);
+    if (!hidden) return data;
+    var gone = {};
+    (data.warbonds || []).forEach(function (w) { if (hiddenIn[w.key] && !shownIn[w.key]) gone[w.key] = true; });
+    out.warbonds = (data.warbonds || []).filter(function (w) { return !gone[w.key]; });
+    function unlink(list) {
+      return list.map(function (e) { return e.releaseWith && gone[e.releaseWith] ? Object.assign({}, e, { releaseWith: "" }) : e; });
+    }
+    out.items = unlink(out.items);
+    if (out.armor) out.armor = unlink(out.armor);
+    if (data.passives && out.armor) {
+      var worn = {}, everWorn = {};
+      (data.armor || []).forEach(function (a) { everWorn[a.passive] = true; });
+      out.armor.forEach(function (a) { worn[a.passive] = true; });
+      // (a passive no armor ever carried is not hidden by this: the build check forbids it, and it isn't ours to judge)
+      out.passives = data.passives.filter(function (p) { return worn[p.name] || !everWorn[p.name]; });
+    }
+    return out;
+  }
+
   return {
     create: create,
+    releasedOnly: releasedOnly,
     GenerationError: GenerationError,
     has: has,
     selector: makeSelector,
