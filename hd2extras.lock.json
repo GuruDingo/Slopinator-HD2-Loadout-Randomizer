@@ -115,7 +115,9 @@
   "112": {"name": "I-44 Salamander"},
   "113": {"name": "O-2 Heavy Operator"},
   "114": {"name": "KDM-763 Pacesetter"},
-  "115": {"name": "KDM-73 Dragoon"}
+  "115": {"name": "KDM-73 Dragoon"},
+  "116": {"name": "PS-26 Death Commando"},
+  "117": {"name": "PS-01 Interplanetary Soldier"}
  },
  "passives": {
   "1": {"name": "Stationary Shroud"},
@@ -149,7 +151,8 @@
   "29": {"name": "Med-Kit"},
   "30": {"name": "Servo-Assisted"},
   "31": {"name": "Democracy Protects"},
-  "32": {"name": "Extra Padding"}
+  "32": {"name": "Extra Padding"},
+  "33": {"name": "Personal Shield"}
  },
  "boosters": {
   "1": {"name": "Hellpod Space Optimization"},

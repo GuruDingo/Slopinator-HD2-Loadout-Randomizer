@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     jobs = fi.plan()
     check("every image the site uses is planned, once each", len({u for u, _, _ in jobs}) == len(jobs) and len(jobs) > 220, len(jobs))
-    check("armor pictures, armor passive icons and booster icons are planned too", sum(1 for u, k, r in jobs if k == "armor" and r.startswith("img/armor/") and r.endswith(".webp")) == 113
+    check("armor pictures, armor passive icons and booster icons are planned too", sum(1 for u, k, r in jobs if k == "armor" and r.startswith("img/armor/") and r.endswith(".webp")) == sum(1 for ln in open(ROOT / "hd2armor.csv", encoding="utf-8").read().splitlines()[1:] if ",https://" in ln)
           and any("Armor_Passive_Icon.svg" in u and r.startswith("img/icons/") for u, _, r in jobs) and any("Booster_Icon.svg" in u and r.startswith("img/icons/") for u, _, r in jobs))
     check("all 13 armor-penetration icons are planned", sum(1 for u, _, _ in jobs if "Armor_AP" in u) == 13)
     check("a /thumb/ address is saved under the plain file name", any(r == "img/icons/Longshot_Title_Icon.png" for _, _, r in jobs))

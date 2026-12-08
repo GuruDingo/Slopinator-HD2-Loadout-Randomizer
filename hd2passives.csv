@@ -31,3 +31,4 @@ id,name,description,tags,factions,img_url,armor_count,role
 30,Servo-Assisted,"Throw range +30%, limb health +50%",servo,any,https://helldivers.wiki.gg/images/Servo-Assisted_Armor_Passive_Icon.svg,7,niche
 31,Democracy Protects,"50% chance to survive lethal damage, stops chest bleeding",suicide,any,https://helldivers.wiki.gg/images/Democracy_Protects_Armor_Passive_Icon.svg,6,
 32,Extra Padding,Higher armor rating,,any,https://helldivers.wiki.gg/images/Extra_Padding_Armor_Passive_Icon.svg,6,
+33,Personal Shield,,,any,,2,

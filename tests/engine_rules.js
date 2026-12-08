@@ -5,6 +5,9 @@
 const assert = require("assert");
 require("../docs/gear-data.js");
 const HD2Engine = require("../docs/engine.js");
+// Entries announced but not filled in yet (blank tags, e.g. new warbond items) are left out of these rule tests; the site hides them until
+// their release date anyway, and they are tested once they have tags.
+globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.filter((i) => (i.tags || []).length > 0) });
 const engine = HD2Engine.create(globalThis.HD2_DATA);
 const pick = (n) => { const i = engine.resolve(n); assert(i, "unknown item " + n); return i; };
 

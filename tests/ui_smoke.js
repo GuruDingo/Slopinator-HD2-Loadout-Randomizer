@@ -68,11 +68,11 @@ function check(label, cond, extra) {
 
   console.log("Page build");
   check("no script errors / HD2Engine loaded", typeof win.HD2Engine === "object");
-  check("My Gear: 36 warbonds, the six Requisition shops grouped under one header (31 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 36 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 31, doc.querySelectorAll("#gear-list .wb-block").length);
+  check("My Gear: 37 warbonds, the six Requisition shops grouped under one header (32 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 37 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 32, doc.querySelectorAll("#gear-list .wb-block").length);
   check(ACTIVE + " gear rows (every active item)", doc.querySelectorAll("#gear-list .gear-row:not(.x-row):not(.x-dupe)").length === ACTIVE);
   // An item, armor or booster with no picture link yet (new, details still to come) shows a blank thumbnail instead.
   const NO_IMG = new Set(win.HD2_DATA.items.filter((i) => !i.imgUrl).map((i) => i.name));
-  const NO_IMG_ALL = new Set(win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters).filter((e) => !e.imgUrl).map((e) => e.name));
+  const NO_IMG_ALL = new Set(win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters, win.HD2_DATA.passives).filter((e) => !e.imgUrl).map((e) => e.name));
   const TODAY = new Date().toISOString().slice(0, 10);   // the real day: unreleased entries may still lack details
   check("every gear row has a lazy thumbnail from the item's image link (a blank one while it has none)", Array.from(doc.querySelectorAll("#gear-list .gear-row")).every((r) => {
     const i = r.querySelector("img.gear-thumb");
@@ -1548,12 +1548,12 @@ function check(label, cond, extra) {
     const bw = before.window, bd = bw.document;
     check("the day before: none of its items, armor or boosters is in the data, and its warbond is gone",
       !bw.HD2_DATA.items.some((i) => i.warbond === "helldrivers") && !bw.HD2_DATA.armor.some((a) => a.warbond === "helldrivers") && !bw.HD2_DATA.boosters.some((b) => b.warbond === "helldrivers") && !bw.HD2_DATA.warbonds.some((w) => w.key === "helldrivers"));
-    check("...an armor passive that other armor carries stays", bw.HD2_DATA.passives.length === D.passives.length);
+    check("...an armor passive that other armor carries stays", bw.HD2_DATA.passives.length === D.passives.filter((p) => !D.armor.some((a) => a.passive === p.name) || D.armor.some((a) => a.passive === p.name && (!a.released || a.released <= prev(first)))).length);
     check("...My Gear lists nothing of it and has one warbond fewer",
       !NAMES.some((n) => bd.getElementById("gear-list").textContent.includes(n)) && bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 35,
       bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length);
     const total = (w) => w.document.getElementById("grand-total").textContent;
-    check("...and the totals leave it out", total(bw).split(" / ")[1].split(" ")[0] === String(TOT - hdItems.length - hdArmor.length - hdBoost.length), total(bw) + " vs " + TOT);
+    check("...and the totals leave it out", total(bw).split(" / ")[1].split(" ")[0] === String(TOT - D.items.concat(D.armor, D.boosters).filter((e) => e.released && e.released > prev(first)).length), total(bw) + " vs " + TOT);
     bw.document.getElementById("use-extras").checked = true;
     let leaked = null;
     for (let k = 0; k < 25 && !leaked; k++) {
