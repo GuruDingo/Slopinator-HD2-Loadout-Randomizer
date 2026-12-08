@@ -842,6 +842,7 @@
     "40k":                 { url: WIKI_IMG + "Still_Standing_Title_Icon.png" },
     ironclad_democracy:    { url: WIKI_IMG + "Treadhead_Title_Icon.png" },
     scope_of_authority:    { url: WIKI_IMG + "thumb/Longshot_Title_Icon.png/600px-Longshot_Title_Icon.png" },
+    helldrivers:           { url: WIKI_IMG + "Helldrivers_Title_Icon.png" },  // not on the wiki yet when added; the .png name is a guess (could be .svg), so check it once the Fetch images run lists it
     killzone:              { url: WIKI_IMG + "Assault_Infantry_Title_Icon.svg" }, // the Killzone collab warbond is the wiki's "Righteous Revenants"
   };
   function warbondIcon(key) {
