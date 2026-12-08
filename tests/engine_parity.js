@@ -10,6 +10,7 @@
 //   node tests/engine_parity.js
 const assert = require("assert");
 require("../docs/gear-data.js");
+globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.filter((i) => (i.tags || []).length > 0) });  // announced-but-blank entries are left out (see engine_rules.js)
 const Old = require("./fixtures/engine_hardcoded.js");
 const New = require("../docs/engine.js");
 const DATA = globalThis.HD2_DATA;

@@ -17,7 +17,10 @@ const indexFile = path.resolve(__dirname, "..", "dist", "hd2-randomizer.html");
 // which picture goes where, so they run on the bundle with that list emptied (every src is then the wiki address);
 // the "Saved images" section below covers the saved-copy behaviour, and the real bundle is checked at the end of it.
 const rawBundle = fs.readFileSync(indexFile, "utf8");
-const bundleHtml = rawBundle.replace(/"images": \{[\s\S]*?\n \}\n\};/, '"images": {}\n};');
+// The page hides anything dated after today (Engine.releasedOnly). These tests run on a day when everything is out (HD2_TODAY, set before
+// the page's scripts); the section "Release dates" near the end tries other days.
+const onDay = (html) => html.replace("<script>", '<script>globalThis.HD2_TODAY = "9999-12-31";</script>\n<script>');
+const bundleHtml = onDay(rawBundle.replace(/"images": \{[\s\S]*?\n \}\n\};/, '"images": {}\n};'));
 let failed = 0;
 function check(label, cond, extra) {
   console.log((cond ? "  ok   " : "  FAIL ") + label + (cond || !extra ? "" : "  -> " + extra));
@@ -65,9 +68,18 @@ function check(label, cond, extra) {
 
   console.log("Page build");
   check("no script errors / HD2Engine loaded", typeof win.HD2Engine === "object");
-  check("My Gear: 35 warbonds, the six Requisition shops grouped under one header (30 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 35 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 30, doc.querySelectorAll("#gear-list .wb-block").length);
+  check("My Gear: 37 warbonds, the six Requisition shops grouped under one header (32 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 37 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 32, doc.querySelectorAll("#gear-list .wb-block").length);
   check(ACTIVE + " gear rows (every active item)", doc.querySelectorAll("#gear-list .gear-row:not(.x-row):not(.x-dupe)").length === ACTIVE);
-  check("every gear row has a lazy thumbnail from the item's image link", Array.from(doc.querySelectorAll("#gear-list .gear-row")).every((r) => { const i = r.querySelector("img.gear-thumb"); return i && i.getAttribute("loading") === "lazy" && /^https:\/\//.test(i.getAttribute("src")); }));
+  // An item, armor or booster with no picture link yet (new, details still to come) shows a blank thumbnail instead.
+  const NO_IMG = new Set(win.HD2_DATA.items.filter((i) => !i.imgUrl).map((i) => i.name));
+  const NO_IMG_ALL = new Set(win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters, win.HD2_DATA.passives).filter((e) => !e.imgUrl).map((e) => e.name));
+  const TODAY = new Date().toISOString().slice(0, 10);   // the real day: unreleased entries may still lack details
+  check("every gear row has a lazy thumbnail from the item's image link (a blank one while it has none)", Array.from(doc.querySelectorAll("#gear-list .gear-row")).every((r) => {
+    const i = r.querySelector("img.gear-thumb");
+    if (i) return i.getAttribute("loading") === "lazy" && /^https:\/\//.test(i.getAttribute("src"));
+    const name = (r.querySelector(".tr-name") || r.querySelector(".x-name") || {}).textContent;
+    return !!r.querySelector(".gear-thumb-blank") && NO_IMG_ALL.has(name);
+  }));
   { const t = rowOf("AR-23 Liberator").querySelector("img.gear-thumb"); t.dispatchEvent(new win.Event("error"));
     check("a thumbnail that can't load becomes a blank square of the same size", !rowOf("AR-23 Liberator").querySelector("img.gear-thumb") && !!rowOf("AR-23 Liberator").querySelector(".gear-thumb-blank")); }
   check("new browser starts with everything owned", $("grand-total").textContent === TOT + " / " + TOT + " items owned", $("grand-total").textContent);
@@ -146,7 +158,7 @@ function check(label, cond, extra) {
   ic.dispatchEvent(new win.Event("error"));
   check("an icon that fails to load is replaced by its name", cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-text") && cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-text").textContent === "Light", (cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-row") || {}).textContent);
   // every weapon in the data produces an icon row on its card
-  check("every weapon category has armor data to show", win.HD2_DATA.items.filter((i) => ["primary", "secondary", "throwable", "support"].includes(i.cat)).every((i) => i.armorPen.length >= 1));
+  check("every weapon category has armor data to show", win.HD2_DATA.items.filter((i) => ["primary", "secondary", "throwable", "support"].includes(i.cat)).every((i) => i.armorPen.length >= 1 || (i.released && i.released > TODAY)));
   $("lock-primary").value = ""; $("lock-strat1").value = ""; $("lock-strat2").value = "";
 
   console.log("Pool line follows the faction");
@@ -868,9 +880,13 @@ function check(label, cond, extra) {
   check("the next ten warbonds get their title icons", (() => { const want = { "Urban Legends": "Super_Pedestrian", "Servants of Freedom": "Servant_of_Freedom", "Borderline Justice": "Super_Sheriff", "Masters of Ceremony": "Decorated_Hero", "Force of Law": "Extra_Judicial", "Control Group": "Exemplary_Subject", "Halo: ODST": "Rookie", "Dust Devils": "Burier_of_Heads", "Python Commandos": "Python_Commando", "Killzone": "Assault_Infantry" }; return Object.keys(want).every((n) => wi[n] === want[n] + "_Title_Icon.svg"); })(), JSON.stringify(wi));
   check("Redacted Regiment, Siege Breakers, Entrenched Division and Exo Experts get their title icons", wi["Redacted Regiment"] === "Redacted_Title_Icon.svg" && wi["Siege Breakers"] === "Bunker_Buster_Title_Icon.svg" && wi["Entrenched Division"] === "Mudskipper_Title_Icon.svg" && wi["Exo Experts"] === "Exosuit_Certified_Title_Icon.svg", JSON.stringify(wi));
   check("Warhammer 40k, Ironclad Democracy and Scope of Authority get their (PNG) title icons", wi["Warhammer 40k"] === "Still_Standing_Title_Icon.png" && wi["Ironclad Democracy"] === "Treadhead_Title_Icon.png" && wi["Scope of Authority"] === "thumb/Longshot_Title_Icon.png/600px-Longshot_Title_Icon.png", JSON.stringify(wi));
-  check("every warbond (and the Requisition group) now has an icon; only the shops inside Requisition don't", Object.keys(wi).filter((n) => !wi[n]).sort().join("|") === "Bridge|Engineering Bay|Hangar|Orbital Cannons|Patriotic Administration Center|Robotics Workshop", Object.keys(wi).filter((n) => !wi[n]).join("|"));
+  check("Helldrivers gets its title icon (wiki file name unverified when added: png assumed)", wi["Helldrivers"] === "Helldrivers_Title_Icon.png", JSON.stringify(wi));
+  // a warbond that is announced but not out yet (everything in it dated after today) may still wait for its icon
+  const wbPending = (key) => { const all = win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters).filter((e) => e.warbond === key); return all.length > 0 && all.every((e) => e.released && e.released > TODAY); };
+  const wbNoIcon = Object.keys(wi).filter((n) => !wi[n] && !wbPending((win.HD2_DATA.warbonds.find((w) => w.name === n) || {}).key)).sort().join("|");
+  check("every warbond (and the Requisition group) now has an icon; only the shops inside Requisition don't", wbNoIcon === "Bridge|Engineering Bay|Hangar|Orbital Cannons|Patriotic Administration Center|Robotics Workshop", wbNoIcon);
   check("PNG and SVG icons share one size rule (same height)", /\.wb-icon\s*\{[^}]*height:\s*1\.15em/.test(css));
-  check("no other warbond has an icon", Object.keys(wi).filter((n) => wi[n] && !/^Requisition$|^Base Game$|^Super Citizen\/Event Rewards$|^Superstore$|^Helldivers Mobilize$|^Steeled Veterans$|^Cutting Edge$|^Democratic Detonation$|^Polar Patriots$|^Viper Commandos$|^Freedom's Flame$|^Chemical Agents$|^Truth Enforcers$|^Urban Legends$|^Servants of Freedom$|^Borderline Justice$|^Masters of Ceremony$|^Force of Law$|^Control Group$|^Halo: ODST$|^Dust Devils$|^Python Commandos$|^Killzone$|^Redacted Regiment$|^Siege Breakers$|^Entrenched Division$|^Exo Experts$|^Warhammer 40k$|^Ironclad Democracy$|^Scope of Authority$/.test(n)).length === 0);
+  check("no other warbond has an icon", Object.keys(wi).filter((n) => wi[n] && !/^Requisition$|^Base Game$|^Super Citizen\/Event Rewards$|^Superstore$|^Helldivers Mobilize$|^Steeled Veterans$|^Cutting Edge$|^Democratic Detonation$|^Polar Patriots$|^Viper Commandos$|^Freedom's Flame$|^Chemical Agents$|^Truth Enforcers$|^Urban Legends$|^Servants of Freedom$|^Borderline Justice$|^Masters of Ceremony$|^Force of Law$|^Control Group$|^Halo: ODST$|^Dust Devils$|^Python Commandos$|^Killzone$|^Redacted Regiment$|^Siege Breakers$|^Entrenched Division$|^Exo Experts$|^Warhammer 40k$|^Ironclad Democracy$|^Scope of Authority$|^Helldrivers$/.test(n)).length === 0);
   check("...and only Base Game's icon is recoloured", Object.keys(wi).filter((n) => /\(white\)/.test(wi[n] || "")).join() === "Base Game");
   check("if an icon fails to load the title is just the name", (() => { const n = Array.from(doc.querySelectorAll("#gear-list .wb-name")).find((x) => x.textContent === "Superstore"); n.querySelector("img").dispatchEvent(new win.Event("error")); return !n.querySelector("img") && n.textContent === "Superstore"; })());
   check("every item's T/A/I ticks use the emblems", Array.from(doc.querySelectorAll("#gear-list .fac-chk")).every((c) => { const im = c.querySelector("img.fac-icon"); return im && im.getAttribute("src").endsWith(ICON[["bug", "bot", "squid"].find((f) => c.classList.contains("fac-" + f))]); }));
@@ -1300,12 +1316,12 @@ function check(label, cond, extra) {
     dom3.window.close();
     // the real bundle (nothing swapped): if images are saved, it carries them inside the file
     if (/"images": \{\n/.test(rawBundle)) {
-      const domR = new JSDOM(rawBundle, { runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" });
+      const domR = new JSDOM(onDay(rawBundle), { runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" });
       await new Promise((resolve) => domR.window.addEventListener("load", resolve));
       const dr = domR.window.document;
       const thumbs = Array.from(dr.querySelectorAll("#gear-list .gear-row:not(.x-row):not(.x-dupe) img.gear-thumb")).map((i) => i.getAttribute("src"));
       const saved = Object.keys(domR.window.HD2_DATA.images).length;
-      check("the single-file build shows every saved picture from inside the file (no network needed)", saved > 0 && thumbs.length === ACTIVE && thumbs.filter((t) => t.startsWith("data:image/")).length >= 150, thumbs.filter((t) => t.startsWith("data:image/")).length + " of " + thumbs.length + " thumbnails are embedded");
+      check("the single-file build shows every saved picture from inside the file (no network needed)", saved > 0 && thumbs.length === ACTIVE - NO_IMG.size && thumbs.filter((t) => t.startsWith("data:image/")).length >= 150, thumbs.filter((t) => t.startsWith("data:image/")).length + " of " + thumbs.length + " thumbnails are embedded");
       domR.window.close();
     }
   }
@@ -1487,6 +1503,83 @@ function check(label, cond, extra) {
   check("reset restores faction any + 1 loadout", doc.querySelector('input[name="faction"]:checked').value === "any" && $("count").value === "1");
   check("reset restores the default rows and clears added rules", chipTexts().join("|") === DEFAULT_ROWS.join("|") && JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules.length === 0);
   check("...but leaves My Gear alone", blockBtn("AC-8 Autocannon").getAttribute("aria-pressed") === "true" && $("grand-total").textContent === TOT + " / " + TOT + " items owned");
+
+  // ---- Boosters tagged vehicle (FRV Support) count towards the one-vehicle limit ----
+  {
+    const vehNames = win.HD2_DATA.items.filter((i) => i.cat === "vehicle").map((i) => i.name);
+    const vbNames = win.HD2_DATA.boosters.filter((b) => (b.tags || []).includes("vehicle")).map((b) => b.name);
+    const roll = (n) => { const out = []; for (let k = 0; k < n; k++) { generate(); out.push($("results").textContent); } return out; };
+    const mentions = (txt, names) => names.filter((n) => txt.includes(n));
+    setExtras(true);
+    $("count").value = 1;
+    const plain = roll(120);
+    check("a rolled loadout never carries a vehicle stratagem and a vehicle booster together", plain.every((t) => !(mentions(t, vehNames).length && mentions(t, vbNames).length)), plain.find((t) => mentions(t, vehNames).length && mentions(t, vbNames).length));
+    check("...and vehicle boosters do roll, as do vehicle stratagems (the check above is not empty)", plain.some((t) => mentions(t, vbNames).length) && plain.some((t) => mentions(t, vehNames).length));
+    $("lock-xbooster").value = vbNames[0];
+    const locked = roll(40);
+    check("a locked vehicle booster comes with no vehicle stratagem", locked.every((t) => t.includes(vbNames[0]) && !mentions(t, vehNames).length), locked.find((t) => mentions(t, vehNames).length));
+    // single-slot rerolls keep to it too
+    const reroll = (key) => click(doc.querySelector('#results [aria-label^="Reroll ' + key + '"]') || doc.querySelector("#results .reroll-btn"));
+    let bad = 0;
+    for (let k = 0; k < 40; k++) { generate(); doc.querySelectorAll("#results .card .reroll-btn:not([disabled])").forEach((b) => { click(b); if (mentions($("results").textContent, vehNames).length) bad++; }); }
+    check("...and rerolling its stratagem slots never brings one in", bad === 0, bad);
+    $("lock-xbooster").value = "";
+  }
+
+  // ---- Release dates: nothing dated after today shows up, then it all appears on the day ----
+  {
+    const D = win.HD2_DATA;                                   // this page ran on "everything is out"
+    const hdItems = D.items.filter((i) => i.warbond === "helldrivers"), hdArmor = D.armor.filter((a) => a.warbond === "helldrivers"), hdBoost = D.boosters.filter((b) => b.warbond === "helldrivers");
+    const dates = hdItems.concat(hdArmor, hdBoost).map((e) => e.released).filter(Boolean).sort();
+    const prev = (d) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
+    const first = dates[0], last = dates[dates.length - 1];
+    const dayOn = async (day, saved, hash) => {
+      const d = new JSDOM(bundleHtml.replace('"9999-12-31"', '"' + day + '"'), {
+        runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" + (hash || ""),
+        beforeParse(w) { Object.keys(saved || {}).forEach((k) => w.localStorage.setItem(k, JSON.stringify(saved[k]))); },
+      });
+      await new Promise((resolve) => d.window.addEventListener("load", resolve));
+      d.window.HTMLElement.prototype.scrollIntoView = function () {};
+      return d;
+    };
+    check("the Helldrivers warbond has gear, armor and boosters with release dates (what these checks hang on)", hdItems.length >= 2 && hdArmor.length >= 2 && hdBoost.length >= 3 && dates.length === hdItems.length + hdArmor.length + hdBoost.length && first < last, JSON.stringify(dates));
+    const NAMES = hdItems.map((i) => i.name).concat(hdArmor.map((a) => a.name), hdBoost.map((b) => b.name));
+    const before = await dayOn(prev(first), { hd2_tracker: { [hdItems[0].id]: true, "1": true }, hd2_blocked: [hdItems[1].id] }, "");
+    const bw = before.window, bd = bw.document;
+    check("the day before: none of its items, armor or boosters is in the data, and its warbond is gone",
+      !bw.HD2_DATA.items.some((i) => i.warbond === "helldrivers") && !bw.HD2_DATA.armor.some((a) => a.warbond === "helldrivers") && !bw.HD2_DATA.boosters.some((b) => b.warbond === "helldrivers") && !bw.HD2_DATA.warbonds.some((w) => w.key === "helldrivers"));
+    check("...an armor passive that other armor carries stays", bw.HD2_DATA.passives.length === D.passives.filter((p) => !D.armor.some((a) => a.passive === p.name) || D.armor.some((a) => a.passive === p.name && (!a.released || a.released <= prev(first)))).length);
+    check("...My Gear lists nothing of it and has one warbond fewer",
+      !NAMES.some((n) => bd.getElementById("gear-list").textContent.includes(n)) && bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 35,
+      bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length);
+    const total = (w) => w.document.getElementById("grand-total").textContent;
+    check("...and the totals leave it out", total(bw).split(" / ")[1].split(" ")[0] === String(TOT - D.items.concat(D.armor, D.boosters).filter((e) => e.released && e.released > prev(first)).length), total(bw) + " vs " + TOT);
+    bw.document.getElementById("use-extras").checked = true;
+    let leaked = null;
+    for (let k = 0; k < 25 && !leaked; k++) {
+      bd.getElementById("controls").dispatchEvent(new bw.Event("submit", { bubbles: true, cancelable: true }));
+      const txt = bd.getElementById("results").textContent;
+      leaked = NAMES.find((n) => txt.includes(n)) || null;
+    }
+    check("...25 rolls never show any of it", leaked === null, leaked);
+    bw.close();
+    const shared = await dayOn(prev(first), {}, "#l1=" + [hdItems[0].id, 0, 0, 0, 0, 0, 0].join("."));
+    check("a shared link naming an item that is not out yet says so instead of breaking", /doesn.t know about|damaged/.test(shared.window.document.getElementById("messages").textContent), shared.window.document.getElementById("messages").textContent);
+    shared.window.close();
+    // the middle day: the first boosters are out, the last one is not
+    const mid = await dayOn(last, {}, "");
+    const mw = mid.window, md = mid.window.document;
+    const lastBoost = hdBoost.filter((b) => b.released === last).map((b) => b.name), earlyBoost = hdBoost.filter((b) => b.released < last).map((b) => b.name);
+    check("a booster dated after the day stays out while the rest of the warbond is in",
+      hdItems.concat(hdArmor).every((e) => mw.HD2_DATA.items.concat(mw.HD2_DATA.armor).some((x) => x.name === e.name)) && earlyBoost.every((n) => mw.HD2_DATA.boosters.some((b) => b.name === n)) && mw.HD2_DATA.warbonds.some((w) => w.key === "helldrivers"));
+    check("...on the last release day everything is there", lastBoost.every((n) => mw.HD2_DATA.boosters.some((b) => b.name === n)) && md.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 36);
+    mw.close();
+    if (hdBoost.some((b) => b.released < last)) {
+      const part = await dayOn(hdBoost.map((b) => b.released).sort()[0], {}, "");
+      check("one day in, only the boosters dated that day or earlier are out", part.window.HD2_DATA.boosters.filter((b) => b.warbond === "helldrivers").every((b) => b.released <= hdBoost.map((x) => x.released).sort()[0]));
+      part.window.close();
+    }
+  }
 
   console.log(failed ? "\n" + failed + " check(s) FAILED" : "\nAll UI checks passed");
   process.exit(failed ? 1 : 0);

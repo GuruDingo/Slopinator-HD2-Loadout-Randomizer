@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 require("../docs/gear-data.js");
+globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.filter((i) => (i.tags || []).length > 0) });  // announced-but-blank entries are left out (see engine_rules.js)
 const HD2Engine = require("../docs/engine.js");
 
 const N_PER_SCENARIO = 2000;
