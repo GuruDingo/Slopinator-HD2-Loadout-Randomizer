@@ -554,7 +554,7 @@ test("Groups are tags now: noammo drives the supply rule, nonexp the support cap
   const items = HD2Engine.create(HD2_DATA).pools;
   const all = items.primaries.concat(items.secondaries, items.throwables, items.strategems);
   const noammo = all.filter((i) => HD2Engine.has(i, "noammo"));
-  assert.strictEqual(noammo.length, 21);
+  assert.strictEqual(noammo.length, 22);
   assert(noammo.every((i) => (HD2Engine.has(i, "charge") || HD2Engine.has(i, "expendable")) && (["primary", "secondary", "support"].includes(i.cat) || HD2Engine.has(i, "rover"))), "noammo only on charge / expendable weapons and Rovers");
   assert(HD2Engine.SELECTOR_GROUPS === undefined, "there are no selector groups any more");
   const old = HD2Engine.normalizeRule({ when: [{ sel: "grp:noAmmo", scope: "all", min: 2 }], must: { sel: "tag:supply", scope: "strats", max: 0 } });
@@ -562,7 +562,7 @@ test("Groups are tags now: noammo drives the supply rule, nonexp the support cap
   const oldReg = HD2Engine.normalizeRule({ must: { sel: "grp:regularSupport", scope: "strats", max: 1 } });
   assert(oldReg && oldReg.must.sel === "tag:nonexp", "old grp:regularSupport is read as tag:nonexp");
   const sup = all.filter((i) => i.cat === "support");
-  assert.strictEqual(sup.filter((i) => HD2Engine.has(i, "nonexp")).length, 29);
+  assert.strictEqual(sup.filter((i) => HD2Engine.has(i, "nonexp")).length, 30);
   assert(sup.every((i) => HD2Engine.has(i, "nonexp") !== HD2Engine.has(i, "expendable")), "every support weapon is exactly one of expendable / non-expendable");
   assert(all.filter((i) => i.cat !== "support").every((i) => !HD2Engine.has(i, "nonexp")), "nonexp only on support weapons");
   const engine = HD2Engine.create(HD2_DATA);
@@ -925,8 +925,9 @@ test("releasedOnly hides entries dated after today, keeps undated ones, and is p
 test("an engine made from the data as of before a release never rolls the new items", () => {
   const D = globalThis.HD2_DATA, hd = D.items.filter((i) => i.warbond === "helldrivers");
   assert(hd.length >= 2, "the Helldrivers warbond has items");
-  const early = HD2Engine.releasedOnly(D, hd.map((i) => i.released).sort()[0].replace(/\d\d$/, (d) => String(Number(d) - 1).padStart(2, "0")));
-  assert(early.items.length === D.items.length - hd.length && !early.warbonds.some((w) => w.key === "helldrivers"));
+  const day = hd.map((i) => i.released).sort()[0].replace(/\d\d$/, (d) => String(Number(d) - 1).padStart(2, "0"));
+  const early = HD2Engine.releasedOnly(D, day);
+  assert(early.items.length === D.items.filter((i) => !i.released || i.released <= day).length && !early.items.some((i) => i.warbond === "helldrivers") && !early.warbonds.some((w) => w.key === "helldrivers"));
   const e2 = HD2Engine.create(early);
   for (let i = 0; i < 300; i++) {
     const l = e2.generateLoadoutRelaxed({ faction: "any" });
