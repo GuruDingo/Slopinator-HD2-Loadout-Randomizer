@@ -114,5 +114,5 @@ id,name,weight,passive,warbond,img_url,release_date,release_with,always_owned,no
 113,O-2 Heavy Operator,heavy,Oxygenator,exo_experts,https://helldivers.wiki.gg/images/O-2_Heavy_Operator_Armor_Render.png,2026-04-28,,,P2
 114,KDM-763 Pacesetter,light,Kinetic Displacement Mitigation,helldrivers,https://helldivers.wiki.gg/images/KDM-763_Pacesetter_Armor_Render.png,2026-12-08,,,
 115,KDM-73 Dragoon,medium,Kinetic Displacement Mitigation,helldrivers,https://helldivers.wiki.gg/images/KDM-73_Dragoon_Armor_Render.png,2026-12-08,,,
-116,PS-26 Death Commando,light,Personal Shield,dune,,2026-12-15,,,
-117,PS-01 Interplanetary Soldier,medium,Personal Shield,dune,,2026-12-15,,,
+116,PS-26 Death Commando,light,Personal Shield,dune,https://helldivers.wiki.gg/images/PS-26_Death_Commando_Armor_Render.png,2026-12-15,,,
+117,PS-01 Interplanetary Soldier,medium,Personal Shield,dune,https://helldivers.wiki.gg/images/PS-01_Interplanetary_Soldier_Armor_Render.png,2026-12-15,,,

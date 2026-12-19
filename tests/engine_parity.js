@@ -13,6 +13,9 @@ require("../docs/gear-data.js");
 globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.filter((i) => (i.tags || []).length > 0) });  // announced-but-blank entries are left out (see engine_rules.js)
 const Old = require("./fixtures/engine_hardcoded.js");
 const New = require("../docs/engine.js");
+// The frozen engine knows nothing of utility items (Solo Silo, C4 Pack, Stone Burner): they used to be ordinary support weapons.
+// The comparison is made on data where they still are (tests/engine_rules.js covers the utility rules).
+globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.map((i) => (i.tags || []).includes("utility") ? Object.assign({}, i, { tags: i.tags.map((t) => t === "utility" ? "support" : t) }) : i) });
 const DATA = globalThis.HD2_DATA;
 
 function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

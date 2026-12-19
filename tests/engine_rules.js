@@ -122,7 +122,7 @@ test("best-effort build gives up the PREFERRED rule when it has to choose (backp
     warbonds: [{ key: "base", name: "Base" }],
     items: [
       mk("primary", "P", ["chaff", "armor", "demo", "panic"]), mk("secondary", "S", []), mk("throwable", "T", []),
-      mk("support", "Sup", []), mk("orbital", "O1", []), mk("orbital", "O2", []),
+      mk("support", "Sup", ["support"]), mk("orbital", "O1", []), mk("orbital", "O2", []),
       mk("backpack", "Pack", ["backpack"]), mk("eagle", "Med eagle", ["med"]),
     ],
   });
@@ -258,7 +258,7 @@ test("In-game limits still win over 'at least': a tank request never gives two t
 });
 
 test("Rules list: every default rule has an id, a label and a kind", () => {
-  assert(HD2Engine.RULES.length === 18 && HD2Engine.RULES.every((r) => r.id && r.label && /^(guarantee|limit|weight)$/.test(r.kind)));
+  assert(HD2Engine.RULES.length === 19 && HD2Engine.RULES.every((r) => r.id && r.label && /^(guarantee|limit|weight)$/.test(r.kind)));
   assert.deepStrictEqual(HD2Engine.RULES.filter((r) => r.kind === "guarantee").map((r) => r.id).sort(), ["armor", "backpack", "chaff", "demo", "demoEscalation", "med", "panic", "shield", "supply", "support"]);
 });
 test("A rule switched off is never flagged (locks that miss anti-tank, with the armor rule off)", () => {
@@ -343,9 +343,9 @@ const asRequirements = (over) => {
   return { disabledRules: PRESETS.map((p) => p.id), requirements: Object.assign(req, over || {}) };
 };
 
-test("Presets: nine rules carry their system-default tag counts", () => {
+test("Presets: ten rules carry their system-default tag counts", () => {
   const got = PRESETS.map((p) => p.id + ":" + p.preset.tag + ":" + (p.preset.min ?? "") + ":" + (p.preset.max ?? "")).sort();
-  assert.deepStrictEqual(got, ["armor:armor:1:", "backpack:backpack:1:1", "capEagle:eagle::2", "capExpend:expendable::2", "capMine:mines::1", "capVehicle:vehicle::1", "demo:demo:1:", "med:med:1:", "panic:panic:1:"]);
+  assert.deepStrictEqual(got, ["armor:armor:1:", "backpack:backpack:1:1", "capEagle:eagle::2", "capExpend:expendable::2", "capMine:mines::1", "capUtility:utility::2", "capVehicle:vehicle::1", "demo:demo:1:", "med:med:1:", "panic:panic:1:"]);
   PRESETS.forEach((p) => assert(HD2Engine.RULES.some((r) => r === p)));
 });
 test("Presets: the default counts, handed over as the player's own requirements, give builds that follow them", () => {
@@ -387,8 +387,8 @@ test("Presets: Backpack at most 0 (the Backpack row edited to ban backpacks) bui
 // ---- Generic rules: scoped counts, categories, if/then, spread; the seven non-plain defaults ----------------------
 const strict = (n, opts) => Array.from({ length: n }, () => engine.generateLoadoutRelaxed(Object.assign({ faction: "any" }, opts)));
 const catCount = (l, cat) => [l.primary, l.secondary, l.throwable].concat(l.strategems).filter((i) => i.cat === cat).length;
-const regularSupports = (l) => l.strategems.filter((i) => i.cat === "support" && !HD2Engine.has(i, "expendable")).length;
-const expendables = (l) => l.strategems.filter((i) => HD2Engine.has(i, "expendable")).length;
+const regularSupports = (l) => l.strategems.filter((i) => HD2Engine.has(i, "support") && !HD2Engine.has(i, "expendable")).length;
+const expendables = (l) => l.strategems.filter((i) => HD2Engine.has(i, "support") && HD2Engine.has(i, "expendable")).length;
 
 test("Generic rules: malformed rules are dropped, good ones are copied", () => {
   const good = { when: [{ sel: "cat:eagle", scope: "strats", min: 2 }], must: { sel: "cat:orbital", max: 0 } };
@@ -525,12 +525,12 @@ test("Default rules written as generic rules still flag what a build misses (shi
 
 test("Every support weapon carries the 'support' tag, so it works as a tag in rules", () => {
   const sup = globalThis.HD2_DATA.items.filter((i) => i.cat === "support");
-  assert(sup.length > 0 && sup.every((i) => (i.tags || []).includes("support")), "a support weapon lacks the tag");
+  assert(sup.length > 0 && sup.every((i) => (i.tags || []).includes("support") !== (i.tags || []).includes("utility")), "a support-category item is exactly one of support / utility");
   assert(!globalThis.HD2_DATA.items.some((i) => i.cat !== "support" && (i.tags || []).includes("support")), "a non-support item has it");
   const bs = strict(300, { requirements: { support: { min: 0, max: 0 } }, disabledRules: ["support"] });
   const byName = (n) => globalThis.HD2_DATA.items.find((i) => i.name === n);
-  bs.forEach((l) => assert(!l.strategems.some((n) => (byName(n.name || n) || {}).cat === "support"), "a support weapon was picked despite 'support = 0'"));
-  assert(strict(300, { requirements: { support: { min: 1, max: 1 } } }).every((l) => l.strategems.filter((n) => (byName(n.name || n) || {}).cat === "support").length === 1));
+  bs.forEach((l) => assert(!l.strategems.some((n) => (byName(n.name || n) || {}).tags.includes("support")), "a support weapon was picked despite 'support = 0'"));
+  assert(strict(300, { requirements: { support: { min: 1, max: 1 } } }).every((l) => l.strategems.filter((n) => (byName(n.name || n) || {}).tags.includes("support")).length === 1));
 });
 
 test("Shield rule: a one-handed primary or a melee weapon satisfies it, a pistol does not", () => {
@@ -554,7 +554,7 @@ test("Groups are tags now: noammo drives the supply rule, nonexp the support cap
   const items = HD2Engine.create(HD2_DATA).pools;
   const all = items.primaries.concat(items.secondaries, items.throwables, items.strategems);
   const noammo = all.filter((i) => HD2Engine.has(i, "noammo"));
-  assert.strictEqual(noammo.length, 22);
+  assert.strictEqual(noammo.length, 23);
   assert(noammo.every((i) => (HD2Engine.has(i, "charge") || HD2Engine.has(i, "expendable")) && (["primary", "secondary", "support"].includes(i.cat) || HD2Engine.has(i, "rover"))), "noammo only on charge / expendable weapons and Rovers");
   assert(HD2Engine.SELECTOR_GROUPS === undefined, "there are no selector groups any more");
   const old = HD2Engine.normalizeRule({ when: [{ sel: "grp:noAmmo", scope: "all", min: 2 }], must: { sel: "tag:supply", scope: "strats", max: 0 } });
@@ -933,6 +933,44 @@ test("an engine made from the data as of before a release never rolls the new it
     const l = e2.generateLoadoutRelaxed({ faction: "any" });
     [l.primary, l.secondary, l.throwable].concat(l.strategems).forEach((x) => assert(x.warbond !== "helldrivers", x.name));
   }
+});
+
+test("Utility items (Solo Silo, C4 Pack, Stone Burner): tagged utility, not support, at most 2 per build, and fine next to a support weapon", () => {
+  const util = globalThis.HD2_DATA.items.filter((i) => (i.tags || []).includes("utility"));
+  assert(["MS-11 Solo Silo", "B/MD C4 Pack", "BOM-30 Stone Burner"].every((n) => util.some((i) => i.name === n)), "the three utility items");
+  assert(util.every((i) => !(i.tags || []).includes("support")), "a utility item is not tagged support");
+  const e = HD2Engine.create(globalThis.HD2_DATA);
+  let both = 0, mixedWithExpendable = 0;
+  for (let i = 0; i < 1500; i++) {
+    const l = e.generateLoadoutRelaxed({ faction: "any" });
+    assert(l.strategems.filter((x) => HD2Engine.has(x, "utility")).length <= 2, "more than 2 utility items");
+    assert.deepStrictEqual(l.unmet.map((u) => u.id).filter((x) => /^cap/.test(x)), []);
+    const hasUtil = l.strategems.some((x) => HD2Engine.has(x, "utility")), hasSup = l.strategems.some((x) => HD2Engine.has(x, "support"));
+    if (hasUtil && hasSup) both++;
+  }
+  assert(both > 0, "never saw a utility item together with a support weapon");
+  // locks win: three locked utility items are all kept, and no limit is flagged
+  const locks = { strat1: e.resolve("MS-11 Solo Silo"), strat2: e.resolve("B/MD C4 Pack"), strat3: e.resolve("BOM-30 Stone Burner") };
+  for (let i = 0; i < 100; i++) {
+    const l = e.generateLoadoutRelaxed({ faction: "any", locks });
+    assert(l.strategems[0] === locks.strat1 && l.strategems[1] === locks.strat2 && l.strategems[2] === locks.strat3);
+    assert(!l.unmet.some((u) => /^cap/.test(u.id)), "locks win");
+  }
+  // switching the limit off allows a third one
+  const two = { strat1: locks.strat1, strat2: locks.strat3 };
+  const count = (l) => l.strategems.filter((x) => HD2Engine.has(x, "utility")).length;
+  assert(Array.from({ length: 800 }, () => e.generateLoadoutRelaxed({ faction: "any", locks: two })).every((l) => count(l) === 2), "two locked utility items: never a third");
+  assert(Array.from({ length: 3000 }, () => e.generateLoadoutRelaxed({ faction: "any", locks: two, disabledRules: ["capUtility"] })).some((l) => count(l) >= 3), "never saw a third utility item with the limit off");
+  // a utility item does not satisfy "at least one support weapon"
+  const only = HD2Engine.create({ warbonds: [{ key: "base", name: "Base" }], items: [
+    { id: "p", cat: "primary", name: "P", nicknames: [], tags: ["chaff", "armor", "demo", "panic", "med"], factions: ["any"], warbond: "base", imgUrl: "" },
+    { id: "s", cat: "secondary", name: "S", nicknames: [], tags: [], factions: ["any"], warbond: "base", imgUrl: "" },
+    { id: "t", cat: "throwable", name: "T", nicknames: [], tags: [], factions: ["any"], warbond: "base", imgUrl: "" },
+    { id: "u", cat: "support", name: "U", nicknames: [], tags: ["utility", "expendable"], factions: ["any"], warbond: "base", imgUrl: "" },
+    { id: "o", cat: "orbital", name: "O", nicknames: [], tags: [], factions: ["any"], warbond: "base", imgUrl: "" },
+    { id: "k", cat: "backpack", name: "K", nicknames: [], tags: ["backpack"], factions: ["any"], warbond: "base", imgUrl: "" },
+  ] });
+  assert(only.generateLoadoutRelaxed({ faction: "any" }).unmet.some((u) => u.id === "support"), "a utility item alone is not a support weapon");
 });
 
 console.log("\n" + passed + " engine rule tests passed" + (process.exitCode ? " (with failures)" : ""));

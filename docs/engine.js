@@ -8,7 +8,9 @@
  *   - at least one of: anti-tank, medium killer, chaff killer (primary/secondary only),
  *     panic weapon (primary/secondary/throwable only), base breaker (2 if no weapon has it)
  *   - chaff / med / armor counts may differ by at most 3
- *   - support: max 1 non-expendable, max 2 expendable, never mixed, at least 1 total
+ *   - support (items tagged `support`): max 1 non-expendable, max 2 expendable, never mixed, at least 1 total
+ *   - utility (items tagged `utility`: Solo Silo, C4 Pack, Stone Burner): max 2; a utility item is not a support weapon, so it
+ *     never counts towards the support limits and may be carried together with a support weapon
  *   - exactly 1 backpack-slot item; hand-held shields need a one-handed primary or a melee weapon
  *   - max 1 vehicle, max 2 eagle, max 1 mine stratagem (a booster tagged `vehicle`, such as an FRV Support booster, counts as the
  *     build's vehicle: see `boosterVehicle` and pickExtra's `vehicleCap`) - but a "Require N+ <tag>" request for that same tag
@@ -63,7 +65,7 @@
   var RULES = [
     { id: "backpack", kind: "guarantee", label: "Exactly one backpack-slot item", note: "Also stops a second backpack being picked.", preset: { tag: "backpack", min: 1, max: 1 } },
     { id: "support", kind: "guarantee", label: "At least one support weapon", waive: "allStratLocked",
-      rules: [{ must: { sel: "cat:support", scope: "strats", min: 1 } }] },
+      rules: [{ must: { sel: "tag:support", scope: "strats", min: 1 } }] },
     { id: "armor", kind: "guarantee", label: "At least one anti-tank item", preset: { tag: "armor", min: 1 } },
     { id: "med", kind: "guarantee", label: "At least one medium-enemy killer", preset: { tag: "med", min: 1 } },
     { id: "chaff", kind: "guarantee", label: "A chaff killer in primary or secondary",
@@ -79,10 +81,11 @@
     { id: "supply", kind: "guarantee", label: "No supply pack alongside 2+ no-ammo items",
       rules: [{ when: [{ sel: "tag:noammo", scope: "all", min: 2 }], must: { sel: "tag:supply", scope: "strats", max: 0 } }] },
     { id: "capRegular", kind: "limit", label: "At most 1 regular (non-expendable) support weapon", fill: true,
-      rules: [{ must: { sel: "tag:nonexp", scope: "strats", max: 1 } }] },
+      rules: [{ must: { sel: "tag:nonexp&tag:support", scope: "strats", max: 1 } }] },
     { id: "capExpend", kind: "limit", label: "At most 2 expendable support weapons", preset: { tag: "expendable", max: 2 } },
     { id: "capMixed", kind: "limit", label: "Never a regular and an expendable support weapon together", fill: true,
-      rules: [{ when: [{ sel: "tag:nonexp", scope: "strats", min: 1 }], must: { sel: "tag:expendable", scope: "strats", max: 0 } }] },
+      rules: [{ when: [{ sel: "tag:nonexp&tag:support", scope: "strats", min: 1 }], must: { sel: "tag:expendable&tag:support", scope: "strats", max: 0 } }] },
+    { id: "capUtility", kind: "limit", label: "At most 2 utility items", preset: { tag: "utility", max: 2 } },
     { id: "capVehicle", kind: "limit", label: "At most 1 vehicle", preset: { tag: "vehicle", max: 1 } },
     { id: "capEagle", kind: "limit", label: "At most 2 Eagles", preset: { tag: "eagle", max: 2 } },
     // An odds rule, not a pass / fail rule: items the selector picks are rolled `factor` times as often as usual (1 = normal), when
@@ -111,7 +114,7 @@
     backpack: 1, support: 1, armor: 1, chaff: 1, demo: 1,   // Core
     capMixed: 1,
     med: 2, panic: 2, demoEscalation: 2, shield: 2, supply: 2,   // Preferred
-    capRegular: 2, capExpend: 2, capVehicle: 2, capEagle: 2, capMine: 2,
+    capRegular: 2, capExpend: 2, capUtility: 2, capVehicle: 2, capEagle: 2, capMine: 2,
   };
   var TIER_COUNT = 3;
   var TIER_NAMES = ["Overwrite", "Core", "Preferred"];
@@ -135,6 +138,7 @@
     if (item.cat === "primary" || item.cat === "throwable") return item.cat;
     if (item.cat === "secondary") return t("melee") ? "secondary:melee" : "secondary";
     if (t("backpack")) return "strat:backpack";
+    if (t("utility")) return "strat:utility";   // not a support weapon: it has its own limit
     if (item.cat === "support") return t("expendable") ? "strat:support-expendable" : "strat:support";
     return "strat:" + item.cat;
   }
@@ -479,7 +483,8 @@
       // Running state, seeded from locked stratagems. Locked stratagems themselves are never
       // rejected for breaking a cap - locks are the player's deliberate override.
       var st = {
-        supportExpend: lockedStrats.filter(function (s) { return s && s.cat === "support" && has(s, "expendable"); }).length,
+        supportExpend: lockedStrats.filter(function (s) { return s && has(s, "support") && has(s, "expendable"); }).length,
+        utility: lockedStrats.filter(function (s) { return s && has(s, "utility"); }).length,
         backpack: lockedStrats.some(function (s) { return s && has(s, "backpack"); }),
         vehicle: !!boosterVehicle || lockedStrats.some(function (s) { return s && s.cat === "vehicle"; }),
         eagle: lockedStrats.filter(function (s) { return s && has(s, "eagle"); }).length,
@@ -492,7 +497,7 @@
       // A cap ("max 2 Eagles") is relaxed for a stratagem when the player has asked for MORE of that very
       // tag than the build has so far ("Require Eagle >= 3"). soFar = everything already in the build.
       var CAP_TAGS = {
-        eagle: ["eagle"], mine: ["mines"], backpack: ["backpack"], expend: ["expendable"],
+        eagle: ["eagle"], mine: ["mines"], backpack: ["backpack"], expend: ["expendable"], utility: ["utility"],
         vehicle: ["vehicle", "frv", "tank", "mech"],
       };
       function neededFor(cap, s, soFar) {
@@ -529,9 +534,13 @@
             if (touchesStrat(fillRules[fr], s) && evalRule(fillRules[fr], ctxAfter)) return false;
           }
         }
-        if (s.cat === "support" && has(s, "expendable")) {
+        if (has(s, "support") && has(s, "expendable")) {   // a utility item (Solo Silo, Stone Burner) is expendable too but has its own cap
           if (ruleOn("capExpend") && state.supportExpend >= 2 && !neededFor("expend", s, soFar)) return false;
           state.supportExpend += 1;
+        }
+        if (has(s, "utility")) {
+          if (ruleOn("capUtility") && state.utility >= 2 && !neededFor("utility", s, soFar)) return false;
+          state.utility += 1;
         }
         if (has(s, "backpack")) {
           if (ruleOn("backpack") && state.backpack && !neededFor("backpack", s, soFar)) return false;
@@ -564,7 +573,7 @@
       // never come out of a purely random fill, so those tags are filled first, picking randomly among the matching
       // stratagems; the remaining slots are then filled as usual. Other requirements are left to the random fill
       // (the build is re-rolled until it fits), exactly as before.
-      var DEFAULT_CAPS = { eagle: 2, mines: 1, vehicle: 1, backpack: 1, expendable: 2 };
+      var DEFAULT_CAPS = { eagle: 2, mines: 1, vehicle: 1, backpack: 1, expendable: 2, utility: 2 };
       if (seed) {
         // Repair check: every free slot gets the seeded item, which has to pass the same caps a rolled one would.
         for (var fi = 0; fi < freeSlots.length; fi++) {

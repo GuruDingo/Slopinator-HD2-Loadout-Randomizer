@@ -1105,6 +1105,8 @@
   function selectorLabel(id) {
     var one = /^item:(\d+)$/.exec(id);
     if (one) return ITEM_BY_ID[one[1]] ? '"' + ITEM_BY_ID[one[1]].name + '"' : "(removed item)";   // a specific item, in quotes
+    // the support limits count support weapons only (a utility item is expendable or non-expendable too): they read as before
+    if (id === "tag:nonexp&tag:support" || id === "tag:expendable&tag:support") return selectorLabel(id.split("&")[0]);
     if (id.indexOf("&") !== -1) return id.split("&").map(selectorLabel).join(" ");   // "tag:onehand&tag:melee" -> "One-Handed Melee"
     var m = /^(tag|cat):(.+)$/.exec(id);
     if (!m) return id;
