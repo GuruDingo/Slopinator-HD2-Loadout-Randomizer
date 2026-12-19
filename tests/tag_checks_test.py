@@ -79,6 +79,8 @@ with open(root / "hd2gear.csv", newline="", encoding="utf-8-sig") as f:
     rows = [{"name": r["name"].strip(), "cat": r["category"].strip(),
              "tags": [t.strip() for t in (r["tags"] or "").split(",") if t.strip()]}
             for r in csv.DictReader(f) if (r.get("name") or "").strip()]
+# an entry whose tags are still blank is announced but not filled in yet (new warbond items); it is checked once it has tags
+rows = [r for r in rows if r["tags"]]
 flags = check_tags(rows, load_rules())
 check("hd2gear.csv has no tag inconsistencies", flags == [], flags)
 

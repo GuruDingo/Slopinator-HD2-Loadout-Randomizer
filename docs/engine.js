@@ -8,9 +8,12 @@
  *   - at least one of: anti-tank, medium killer, chaff killer (primary/secondary only),
  *     panic weapon (primary/secondary/throwable only), base breaker (2 if no weapon has it)
  *   - chaff / med / armor counts may differ by at most 3
- *   - support: max 1 non-expendable, max 2 expendable, never mixed, at least 1 total
+ *   - support (items tagged `support`): max 1 non-expendable, max 2 expendable, never mixed, at least 1 total
+ *   - utility (items tagged `utility`: Solo Silo, C4 Pack, Stone Burner): max 2; a utility item is not a support weapon, so it
+ *     never counts towards the support limits and may be carried together with a support weapon
  *   - exactly 1 backpack-slot item; hand-held shields need a one-handed primary or a melee weapon
- *   - max 1 vehicle, max 2 eagle, max 1 mine stratagem - but a "Require N+ <tag>" request for that same tag
+ *   - max 1 vehicle, max 2 eagle, max 1 mine stratagem (a booster tagged `vehicle`, such as an FRV Support booster, counts as the
+ *     build's vehicle: see `boosterVehicle` and pickExtra's `vehicleCap`) - but a "Require N+ <tag>" request for that same tag
  *     (eagle, mines, vehicle/frv/tank/mech, backpack, expendable) overrides the cap, so "Eagle >= 3" can be met
  *   - IN-GAME LIMITS that nothing overrides: at most one FRV, one tank and one exosuit (mech)
  *   - supply stratagems are blocked once 2+ "no-ammo" items (the noammo tag) are present
@@ -62,7 +65,7 @@
   var RULES = [
     { id: "backpack", kind: "guarantee", label: "Exactly one backpack-slot item", note: "Also stops a second backpack being picked.", preset: { tag: "backpack", min: 1, max: 1 } },
     { id: "support", kind: "guarantee", label: "At least one support weapon", waive: "allStratLocked",
-      rules: [{ must: { sel: "cat:support", scope: "strats", min: 1 } }] },
+      rules: [{ must: { sel: "tag:support", scope: "strats", min: 1 } }] },
     { id: "armor", kind: "guarantee", label: "At least one anti-tank item", preset: { tag: "armor", min: 1 } },
     { id: "med", kind: "guarantee", label: "At least one medium-enemy killer", preset: { tag: "med", min: 1 } },
     { id: "chaff", kind: "guarantee", label: "A chaff killer in primary or secondary",
@@ -78,10 +81,11 @@
     { id: "supply", kind: "guarantee", label: "No supply pack alongside 2+ no-ammo items",
       rules: [{ when: [{ sel: "tag:noammo", scope: "all", min: 2 }], must: { sel: "tag:supply", scope: "strats", max: 0 } }] },
     { id: "capRegular", kind: "limit", label: "At most 1 regular (non-expendable) support weapon", fill: true,
-      rules: [{ must: { sel: "tag:nonexp", scope: "strats", max: 1 } }] },
+      rules: [{ must: { sel: "tag:nonexp&tag:support", scope: "strats", max: 1 } }] },
     { id: "capExpend", kind: "limit", label: "At most 2 expendable support weapons", preset: { tag: "expendable", max: 2 } },
     { id: "capMixed", kind: "limit", label: "Never a regular and an expendable support weapon together", fill: true,
-      rules: [{ when: [{ sel: "tag:nonexp", scope: "strats", min: 1 }], must: { sel: "tag:expendable", scope: "strats", max: 0 } }] },
+      rules: [{ when: [{ sel: "tag:nonexp&tag:support", scope: "strats", min: 1 }], must: { sel: "tag:expendable&tag:support", scope: "strats", max: 0 } }] },
+    { id: "capUtility", kind: "limit", label: "At most 2 utility items", preset: { tag: "utility", max: 2 } },
     { id: "capVehicle", kind: "limit", label: "At most 1 vehicle", preset: { tag: "vehicle", max: 1 } },
     { id: "capEagle", kind: "limit", label: "At most 2 Eagles", preset: { tag: "eagle", max: 2 } },
     // An odds rule, not a pass / fail rule: items the selector picks are rolled `factor` times as often as usual (1 = normal), when
@@ -110,7 +114,7 @@
     backpack: 1, support: 1, armor: 1, chaff: 1, demo: 1,   // Core
     capMixed: 1,
     med: 2, panic: 2, demoEscalation: 2, shield: 2, supply: 2,   // Preferred
-    capRegular: 2, capExpend: 2, capVehicle: 2, capEagle: 2, capMine: 2,
+    capRegular: 2, capExpend: 2, capUtility: 2, capVehicle: 2, capEagle: 2, capMine: 2,
   };
   var TIER_COUNT = 3;
   var TIER_NAMES = ["Overwrite", "Core", "Preferred"];
@@ -134,6 +138,7 @@
     if (item.cat === "primary" || item.cat === "throwable") return item.cat;
     if (item.cat === "secondary") return t("melee") ? "secondary:melee" : "secondary";
     if (t("backpack")) return "strat:backpack";
+    if (t("utility")) return "strat:utility";   // not a support weapon: it has its own limit
     if (item.cat === "support") return t("expendable") ? "strat:support-expendable" : "strat:support";
     return "strat:" + item.cat;
   }
@@ -405,7 +410,9 @@
     // -- One build attempt ----------------------------
     // `seed` (optional) = { primary, secondary, throwable, strats: [4] }: instead of rolling the unlocked slots, use these items and
     // only check them (the stratagems must still pass the fill-time caps, in slot order). Used by the repair step below.
-    function tryBuild(faction, ownedSet, locks, requirementsIn, excluded, disabledIn, customIn, seed, weightsIn) {
+    // boosterVehicle: the booster the loadout carries is a vehicle (tagged `vehicle`), which takes the build's one vehicle place, so no
+    // vehicle stratagem is rolled (a locked one still stays: locks win, and the "At most 1 vehicle" rule can be removed or overridden).
+    function tryBuild(faction, ownedSet, locks, requirementsIn, excluded, disabledIn, customIn, seed, weightsIn, boosterVehicle) {
       var requirements = normalizeRequirements(requirementsIn); // tag -> { min?, max? }
       var customRules = normalizeRules(customIn);                // the player's own generic rules (scoped counts, if/then)
       var disabled = disabledIn instanceof Set ? disabledIn : new Set(disabledIn || NO_RULES_OFF);
@@ -476,9 +483,10 @@
       // Running state, seeded from locked stratagems. Locked stratagems themselves are never
       // rejected for breaking a cap - locks are the player's deliberate override.
       var st = {
-        supportExpend: lockedStrats.filter(function (s) { return s && s.cat === "support" && has(s, "expendable"); }).length,
+        supportExpend: lockedStrats.filter(function (s) { return s && has(s, "support") && has(s, "expendable"); }).length,
+        utility: lockedStrats.filter(function (s) { return s && has(s, "utility"); }).length,
         backpack: lockedStrats.some(function (s) { return s && has(s, "backpack"); }),
-        vehicle: lockedStrats.some(function (s) { return s && s.cat === "vehicle"; }),
+        vehicle: !!boosterVehicle || lockedStrats.some(function (s) { return s && s.cat === "vehicle"; }),
         eagle: lockedStrats.filter(function (s) { return s && has(s, "eagle"); }).length,
         mine: lockedStrats.filter(function (s) { return s && has(s, "mines"); }).length,
         frv: lockedStrats.filter(function (s) { return s && has(s, "frv"); }).length,
@@ -489,7 +497,7 @@
       // A cap ("max 2 Eagles") is relaxed for a stratagem when the player has asked for MORE of that very
       // tag than the build has so far ("Require Eagle >= 3"). soFar = everything already in the build.
       var CAP_TAGS = {
-        eagle: ["eagle"], mine: ["mines"], backpack: ["backpack"], expend: ["expendable"],
+        eagle: ["eagle"], mine: ["mines"], backpack: ["backpack"], expend: ["expendable"], utility: ["utility"],
         vehicle: ["vehicle", "frv", "tank", "mech"],
       };
       function neededFor(cap, s, soFar) {
@@ -526,9 +534,13 @@
             if (touchesStrat(fillRules[fr], s) && evalRule(fillRules[fr], ctxAfter)) return false;
           }
         }
-        if (s.cat === "support" && has(s, "expendable")) {
+        if (has(s, "support") && has(s, "expendable")) {   // a utility item (Solo Silo, Stone Burner) is expendable too but has its own cap
           if (ruleOn("capExpend") && state.supportExpend >= 2 && !neededFor("expend", s, soFar)) return false;
           state.supportExpend += 1;
+        }
+        if (has(s, "utility")) {
+          if (ruleOn("capUtility") && state.utility >= 2 && !neededFor("utility", s, soFar)) return false;
+          state.utility += 1;
         }
         if (has(s, "backpack")) {
           if (ruleOn("backpack") && state.backpack && !neededFor("backpack", s, soFar)) return false;
@@ -561,7 +573,7 @@
       // never come out of a purely random fill, so those tags are filled first, picking randomly among the matching
       // stratagems; the remaining slots are then filled as usual. Other requirements are left to the random fill
       // (the build is re-rolled until it fits), exactly as before.
-      var DEFAULT_CAPS = { eagle: 2, mines: 1, vehicle: 1, backpack: 1, expendable: 2 };
+      var DEFAULT_CAPS = { eagle: 2, mines: 1, vehicle: 1, backpack: 1, expendable: 2, utility: 2 };
       if (seed) {
         // Repair check: every free slot gets the seeded item, which has to pass the same caps a rolled one would.
         for (var fi = 0; fi < freeSlots.length; fi++) {
@@ -741,6 +753,7 @@
         excluded: opts.excluded instanceof Set ? opts.excluded : new Set(opts.excluded || []),
         maxAttempts: opts.maxAttempts || 1000,
         repair: opts.repair !== false,
+        boosterVehicle: !!opts.boosterVehicle,
       };
     }
 
@@ -750,7 +763,7 @@
     function attempt(faction, o) {
       var best = null;
       for (var n = 0; n < o.maxAttempts; n++) {
-        var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, null, o.weights);
+        var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, null, o.weights, o.boosterVehicle);
         if (!c) continue;
         if (!c.unmet.length) return c;
         if (!best || c.score < best.score) best = c;
@@ -775,7 +788,7 @@
       for (var round = 0; round < REPAIR_ROUNDS && cur.unmet.length; round++) {
         var bestC = null, ties = 0;
         var consider = function (seed) {
-          var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, seed, o.weights);
+          var c = tryBuild(faction, o.owned, o.locks, o.requirements, o.excluded, o.disabled, o.customRules, seed, o.weights, o.boosterVehicle);
           if (!c || c.score >= cur.score) return;
           if (!bestC || c.score < bestC.score) { bestC = c; ties = 1; }
           else if (c.score === bestC.score) { ties++; if (rng() * ties < 1) bestC = c; }   // keep a random one of the equally good swaps
@@ -860,7 +873,9 @@
 
     // Picks one armor passive or booster from `list` (the ones in the player's pool). Items marked for other factions are skipped
     // while any fit the faction; `o.taken` (a Set of names, e.g. the boosters squadmates already carry) and `o.avoid` (a name, e.g.
-    // the one being rerolled) are skipped as long as something else is left. Returns { item, offFaction } or null for an empty list.
+    // the one being rerolled) are skipped as long as something else is left. So are boosters tagged `vehicle` (FRV Support) when
+    // `o.vehicleCap` is set (the "At most 1 vehicle" rule is on) and `o.items` already holds a vehicle stratagem: the booster would be a
+    // second vehicle. Returns { item, offFaction } or null for an empty list.
     function pickExtra(list, o) {
       o = o || {};
       var cands = (list || []).filter(function (e) { return (e.factions || ["any"]).indexOf("none") === -1; });
@@ -898,6 +913,7 @@
       var live = cands.filter(function (e) { return weights.get(e) > 0; });
       if (live.length) cands = live;   // a weight of 0 stays 0 as long as anything else can roll
       function without(test) { var rest = cands.filter(function (e) { return !test(e); }); return rest.length ? rest : cands; }
+      if (o.vehicleCap && items.some(function (it) { return it && it.cat === "vehicle"; })) cands = without(function (e) { return (e.tags || []).indexOf("vehicle") !== -1; });
       if (o.taken) cands = without(function (e) { return o.taken.has(e.name); });
       if (o.avoid) cands = without(function (e) { return e.name === o.avoid; });
       var pick = live.length ? weightedChoice(cands, function (e) { return weights.get(e); }) : randomChoice(cands);
@@ -915,8 +931,47 @@
     };
   }
 
+  // The data as it stands on `today` (YYYY-MM-DD): anything with a release date after it is left out until that day, so a new weapon,
+  // armor or booster that has a date set in the CSV only shows up once it is out. Items, armor and boosters with no date are always
+  // there. A warbond whose every entry is still in the future is left out too, and so is an armor passive whose every armor is. A
+  // Superstore entry that came out with a hidden warbond just loses that link (`releaseWith`) and stays in the Superstore.
+  // Returns `data` itself when `today` isn't a date (nothing is hidden). Pure: never changes the data it is given.
+  function releasedOnly(data, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) return data;
+    var hidden = 0, hiddenIn = {}, shownIn = {};
+    function split(list) {
+      return (list || []).filter(function (e) {
+        var future = !!e.released && e.released > today;
+        if (future) { hidden++; hiddenIn[e.warbond] = true; } else shownIn[e.warbond] = true;
+        return !future;
+      });
+    }
+    var out = Object.assign({}, data);
+    out.items = split(data.items);
+    if (data.armor) out.armor = split(data.armor);
+    if (data.boosters) out.boosters = split(data.boosters);
+    if (!hidden) return data;
+    var gone = {};
+    (data.warbonds || []).forEach(function (w) { if (hiddenIn[w.key] && !shownIn[w.key]) gone[w.key] = true; });
+    out.warbonds = (data.warbonds || []).filter(function (w) { return !gone[w.key]; });
+    function unlink(list) {
+      return list.map(function (e) { return e.releaseWith && gone[e.releaseWith] ? Object.assign({}, e, { releaseWith: "" }) : e; });
+    }
+    out.items = unlink(out.items);
+    if (out.armor) out.armor = unlink(out.armor);
+    if (data.passives && out.armor) {
+      var worn = {}, everWorn = {};
+      (data.armor || []).forEach(function (a) { everWorn[a.passive] = true; });
+      out.armor.forEach(function (a) { worn[a.passive] = true; });
+      // (a passive no armor ever carried is not hidden by this: the build check forbids it, and it isn't ours to judge)
+      out.passives = data.passives.filter(function (p) { return worn[p.name] || !everWorn[p.name]; });
+    }
+    return out;
+  }
+
   return {
     create: create,
+    releasedOnly: releasedOnly,
     GenerationError: GenerationError,
     has: has,
     selector: makeSelector,

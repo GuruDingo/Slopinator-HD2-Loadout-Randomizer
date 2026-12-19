@@ -202,6 +202,12 @@
   "199": {"name": "G-11 Caltrops", "cat": "throwable"},
   "200": {"name": "AMW-20 Apex", "cat": "support"},
   "201": {"name": "LAS-44 Nova", "cat": "support"},
-  "202": {"name": "AR-23L Liberator Legacy", "cat": "primary"}
+  "202": {"name": "AR-23L Liberator Legacy", "cat": "primary"},
+  "203": {"name": "LAS-22 Shear", "cat": "primary"},
+  "204": {"name": "BE-3 Hive", "cat": "throwable"},
+  "205": {"name": "CE-96 Lasgun", "cat": "primary"},
+  "206": {"name": "CQC-63 Crysknife", "cat": "secondary"},
+  "207": {"name": "DI-2 Shield Piercer", "cat": "support"},
+  "208": {"name": "BOM-30 Stone Burner", "cat": "support"}
  }
 }

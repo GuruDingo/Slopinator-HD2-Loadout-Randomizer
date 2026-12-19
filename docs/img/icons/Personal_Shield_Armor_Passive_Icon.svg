@@ -1,0 +1,16 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2">
+	<defs id="defs5" />
+	<desc id="desc1">Traced by Dogo314</desc>
+	<g transform="scale(.24758 .23704)">
+		<path style="fill:none" d="M0 0h1034v1080H0z"/>
+		<clipPath id="a">
+			<path d="M0 0h1034v1080H0z"/>
+		</clipPath>
+		<g clip-path="url(#a)" id="g4">
+			<path style="display:inline;fill:#ffe900" transform="matrix(4.15261,0,0,4.82143,-29.068,-154.286)" d="M 7,32 H 256 V 256 H 7 Z" id="path3" />
+			<path d="m 185.58231,337.65469 v -178.8825 h 231.42888 l 70.40475,117.92621 h 70.71485 l 58.98624,-111.30053 c 17.76212,0 230.01983,0 230.01983,0 V 337.65469 L 768.3295,427.21913 715.21091,641.27097 V 926.53175 H 318.78066 V 641.27097 L 266.92835,427.21913 c -14.9507,-18.44398 -54.73865,-56.6117 -81.34604,-89.56444 z" id="path5" style="clip-rule:evenodd;display:inline;fill:#000000;fill-rule:evenodd;stroke-width:1.21348;stroke-linejoin:round;stroke-miterlimit:2" />
+			<path d="M 203.34443,325.79472 V 183.94978 h 207.9422 l 64.34308,117.99248 h 87.57881 l 63.07436,-117.99248 h 204.36058 v 141.84494 l -79.79418,90.61566 -53.9646,212.60322 V 896.05361 H 337.10655 V 629.0136 L 283.13973,416.41038 c -13.56843,-16.21157 -55.64791,-61.65143 -79.7953,-90.61566 z" id="path4-8" style="clip-rule:evenodd;display:inline;mix-blend-mode:normal;fill:#FFE900;fill-rule:evenodd;stroke-width:1.0838;stroke-linejoin:round;stroke-miterlimit:2" />
+			<path d="M 581.621,320.624 646.246,202.5 H 807.808 V 320.625 L 727.028,405 H 306.964 L 226.183,320.625 V 202.5 H 387.745 L 452.37,320.625 Z M 678.56,877.5 H 355.434 V 624.374 L 306.965,438.75 H 727.027 L 678.56,624.374 Z" id="path4" style="display:inline" />
+		</g>
+	</g>
+</svg>

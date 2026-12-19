@@ -17,7 +17,10 @@ const indexFile = path.resolve(__dirname, "..", "dist", "hd2-randomizer.html");
 // which picture goes where, so they run on the bundle with that list emptied (every src is then the wiki address);
 // the "Saved images" section below covers the saved-copy behaviour, and the real bundle is checked at the end of it.
 const rawBundle = fs.readFileSync(indexFile, "utf8");
-const bundleHtml = rawBundle.replace(/"images": \{[\s\S]*?\n \}\n\};/, '"images": {}\n};');
+// The page hides anything dated after today (Engine.releasedOnly). These tests run on a day when everything is out (HD2_TODAY, set before
+// the page's scripts); the section "Release dates" near the end tries other days.
+const onDay = (html) => html.replace("<script>", '<script>globalThis.HD2_TODAY = "9999-12-31";</script>\n<script>');
+const bundleHtml = onDay(rawBundle.replace(/"images": \{[\s\S]*?\n \}\n\};/, '"images": {}\n};'));
 let failed = 0;
 function check(label, cond, extra) {
   console.log((cond ? "  ok   " : "  FAIL ") + label + (cond || !extra ? "" : "  -> " + extra));
@@ -65,9 +68,18 @@ function check(label, cond, extra) {
 
   console.log("Page build");
   check("no script errors / HD2Engine loaded", typeof win.HD2Engine === "object");
-  check("My Gear: 35 warbonds, the six Requisition shops grouped under one header (30 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 35 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 30, doc.querySelectorAll("#gear-list .wb-block").length);
+  check("My Gear: 37 warbonds, the six Requisition shops grouped under one header (32 top-level blocks)", doc.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 37 && doc.querySelectorAll("#gear-list .wb-group").length === 1 && doc.querySelectorAll("#gear-list > .wb-block").length === 32, doc.querySelectorAll("#gear-list .wb-block").length);
   check(ACTIVE + " gear rows (every active item)", doc.querySelectorAll("#gear-list .gear-row:not(.x-row):not(.x-dupe)").length === ACTIVE);
-  check("every gear row has a lazy thumbnail from the item's image link", Array.from(doc.querySelectorAll("#gear-list .gear-row")).every((r) => { const i = r.querySelector("img.gear-thumb"); return i && i.getAttribute("loading") === "lazy" && /^https:\/\//.test(i.getAttribute("src")); }));
+  // An item, armor or booster with no picture link yet (new, details still to come) shows a blank thumbnail instead.
+  const NO_IMG = new Set(win.HD2_DATA.items.filter((i) => !i.imgUrl).map((i) => i.name));
+  const NO_IMG_ALL = new Set(win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters, win.HD2_DATA.passives).filter((e) => !e.imgUrl).map((e) => e.name));
+  const TODAY = new Date().toISOString().slice(0, 10);   // the real day: unreleased entries may still lack details
+  check("every gear row has a lazy thumbnail from the item's image link (a blank one while it has none)", Array.from(doc.querySelectorAll("#gear-list .gear-row")).every((r) => {
+    const i = r.querySelector("img.gear-thumb");
+    if (i) return i.getAttribute("loading") === "lazy" && /^https:\/\//.test(i.getAttribute("src"));
+    const name = (r.querySelector(".tr-name") || r.querySelector(".x-name") || {}).textContent;
+    return !!r.querySelector(".gear-thumb-blank") && NO_IMG_ALL.has(name);
+  }));
   { const t = rowOf("AR-23 Liberator").querySelector("img.gear-thumb"); t.dispatchEvent(new win.Event("error"));
     check("a thumbnail that can't load becomes a blank square of the same size", !rowOf("AR-23 Liberator").querySelector("img.gear-thumb") && !!rowOf("AR-23 Liberator").querySelector(".gear-thumb-blank")); }
   check("new browser starts with everything owned", $("grand-total").textContent === TOT + " / " + TOT + " items owned", $("grand-total").textContent);
@@ -80,13 +92,13 @@ function check(label, cond, extra) {
   check("first visit wrote the owned list to localStorage", Object.keys(JSON.parse(win.localStorage.getItem("hd2_tracker"))).length === ACTIVE - win.HD2_DATA.items.filter((i) => (i.warbond === "base" || i.alwaysOwned) && i.factions.indexOf("none") === -1).length); // everything except the always-owned Base Game items
   check("9 lock inputs (7 slots, armor passive, booster)", doc.querySelectorAll("#lock-grid input").length === 9);
   check("datalists filled", $("dl-primary").children.length > 40 && $("dl-strat").children.length > 60);
-  check("the rule builder lists the 44 titled tags, in sections from hd2tags.csv, in file order inside each", (() => {
+  check("the rule builder lists the 45 titled tags, in sections from hd2tags.csv, in file order inside each", (() => {
     const tagGroups = Array.from(doc.querySelectorAll('#builder-body .b-row[data-role="must"] optgroup')).filter((g) => g.label !== "Categories" && !/^Item: /.test(g.label));
     const opts = tagGroups.flatMap((g) => Array.from(g.children));
     const t = opts.map((x) => x.textContent);
     const csv = win.HD2_DATA.tags;
     const expectedSections = []; csv.forEach((r) => { if (expectedSections.indexOf(r.group) === -1) expectedSections.push(r.group); });
-    return opts.length === 44 && tagGroups.map((g) => g.label).join("|") === expectedSections.join("|")
+    return opts.length === 45 && tagGroups.map((g) => g.label).join("|") === expectedSections.join("|")
       && tagGroups.every((g) => Array.from(g.children).every((o, k, a) => csv.find((r) => "tag:" + r.tag === o.value).group === g.label && (k === 0 || csv.findIndex((r) => "tag:" + r.tag === a[k - 1].value) < csv.findIndex((r) => "tag:" + r.tag === o.value))))
       && ["Team Assist", "Fire", "Laser", "Plasma", "Hand-Held Shield", "Explosive", "One-Handed", "Supply", "Support Weapon", "Cooldown", "Shotgun", "SMG", "Special", "Stun", "Smoke", "Jump", "Mech", "FRV", "Tank", "Rover", "Mortar", "Emplacement", "Impact", "No Ammo", "Non-Expendable Support"].every((n) => t.includes(n))
       && !opts.some((x) => ["tag:heal", "tag:taunt", "tag:beam"].includes(x.value)) && opts.some((x) => x.value === "tag:assist");
@@ -146,7 +158,7 @@ function check(label, cond, extra) {
   ic.dispatchEvent(new win.Event("error"));
   check("an icon that fails to load is replaced by its name", cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-text") && cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-text").textContent === "Light", (cardOf("SMG/FLAM-34 Stoker").querySelector(".ap-row") || {}).textContent);
   // every weapon in the data produces an icon row on its card
-  check("every weapon category has armor data to show", win.HD2_DATA.items.filter((i) => ["primary", "secondary", "throwable", "support"].includes(i.cat)).every((i) => i.armorPen.length >= 1));
+  check("every weapon category has armor data to show", win.HD2_DATA.items.filter((i) => ["primary", "secondary", "throwable", "support"].includes(i.cat)).every((i) => i.armorPen.length >= 1 || (i.released && i.released > TODAY)));
   $("lock-primary").value = ""; $("lock-strat1").value = ""; $("lock-strat2").value = "";
 
   console.log("Pool line follows the faction");
@@ -331,14 +343,14 @@ function check(label, cond, extra) {
     "If Non-Expendable Support ≥ 1, then Expendable ≤ 0",
     "Medium Killer ≥ 1", "Panic Weapon ≥ 1", "If Base Breaker = 0 (all three weapons), then Base Breaker ≥ 2 (stratagems)",
     "If Hand-Held Shield ≥ 1, then either One-Handed Melee ≥ 1, or One-Handed Primary = 1", "If No Ammo ≥ 2, then Supply ≤ 0",
-    "Non-Expendable Support ≤ 1", "Expendable ≤ 2", "Vehicle ≤ 1", "Eagle ≤ 2", "Mines ≤ 1",
+    "Non-Expendable Support ≤ 1", "Expendable ≤ 2", "Utility ≤ 2", "Vehicle ≤ 1", "Eagle ≤ 2", "Mines ≤ 1",
     "Melee Secondary ×0.33 odds"];
   const ruleChip = (id) => doc.querySelector('#require-chips .chip[data-rule="' + id + '"]');
   check("every default rule starts as a dim row (no switches), highest priority first", chipTexts().join("|") === DEFAULT_ROWS.join("|") && chips().every((c) => c.classList.contains("preset")) && !doc.querySelector("#rules-default") && !doc.querySelector('#rules-section input[role="switch"]:not(#even-odds)'), chipTexts().join("|"));
   check("...with no reset buttons yet, and nothing counted in the summary", $("presets-reset").hidden && $("custom-clear").hidden && $("rules-summary").textContent === "");
   check("a default row's tooltip names its priority", /preferred/.test(ruleChip("shield").title) && /core/.test(chipFor("armor").title) && /preferred/.test(chipFor("vehicle").title), ruleChip("shield").title + " / " + chipFor("armor").title);
   addRule("demo", "min", 3);
-  check("adding a rule for a default row's tag edits that row (not a second chip)", chips().length === 17 && chipTexts().includes("Base Breaker ≥ 3") && !chipFor("demo").classList.contains("preset"), chipTexts().join("|"));
+  check("adding a rule for a default row's tag edits that row (not a second chip)", chips().length === DEFAULT_ROWS.length && chipTexts().includes("Base Breaker ≥ 3") && !chipFor("demo").classList.contains("preset"), chipTexts().join("|"));
   check("...shows the reset button and counts one edited rule", !$("presets-reset").hidden && /1 edited/.test($("rules-summary").textContent), $("rules-summary").textContent);
   $("count").value = "4"; generate();
   check("require demo>=3 still generates", cards() === 28, cards() + " " + errors());
@@ -352,7 +364,7 @@ function check(label, cond, extra) {
   check("...with no red error message", errors().length === 0, errors());
   check("'at least 4 vehicles' replaced the default 'at most 1' (the default's side of the clash is dropped)", chipTexts().includes("Vehicle ≥ 4") && !chipTexts().includes("Vehicle ≤ 1"), chipTexts().join("|"));
   chips().forEach((c) => click(c.querySelector("button")));
-  check("every row is removable, defaults included", chips().length === 0 && /17 off/.test($("rules-summary").textContent), $("rules-summary").textContent);
+  check("every row is removable, defaults included", chips().length === 0 && new RegExp(DEFAULT_ROWS.length + " off").test($("rules-summary").textContent), $("rules-summary").textContent);
   generate();
   check("with every rule removed a build still generates", cards() === 7 && errors().length === 0 && !doc.querySelector("#results .rules-warning"), cards() + " " + errors());
   click($("presets-reset"));
@@ -397,7 +409,7 @@ function check(label, cond, extra) {
   check("...and removing the last extra rule leaves just the defaults, nothing counted", chipTexts().join("|") === DEFAULT_ROWS.join("|") && $("rules-summary").textContent === "");
 
   click(ruleChip("capMixed").querySelector("button"));
-  check("removing a generic default row (never mix support types: the If Non-Expendable Support ≥ 1, then Expendable ≤ 0 row) drops it, shows reset and counts it as off", !ruleChip("capMixed") && chips().length === 16 && !$("presets-reset").hidden && /1 off/.test($("rules-summary").textContent), $("rules-summary").textContent);
+  check("removing a generic default row (never mix support types: the If Non-Expendable Support ≥ 1, then Expendable ≤ 0 row) drops it, shows reset and counts it as off", !ruleChip("capMixed") && chips().length === DEFAULT_ROWS.length - 1 && !$("presets-reset").hidden && /1 off/.test($("rules-summary").textContent), $("rules-summary").textContent);
   check("...and saves it", JSON.stringify(JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules) === '["capMixed"]', win.localStorage.getItem("hd2_settings"));
   click(ruleChip("demoEscalation").querySelector("button"));
   generate();
@@ -508,26 +520,26 @@ function check(label, cond, extra) {
   const addOdds = (sel, scope, n) => { setv(oddsRow().querySelector(".b-sel"), sel); setv(oddsRow().querySelector(".b-scope"), scope); oddsRow().querySelector(".b-n").value = String(n); click($("odds-add")); };
   check("the builder has an odds row (selector, where, multiplier)", !!oddsRow() && !!$("odds-add"));
   addOdds("tag:melee", "secondary", 3);
-  check("an odds rule for the default melee rule edits that row: it becomes ×3 and the default text goes", chipTexts().includes("Melee Secondary ×3 odds") && !chipTexts().includes("Melee Secondary ×0.33 odds") && chips().length === 17 && /1 edited/.test($("rules-summary").textContent), chipTexts().join("|") + " " + $("rules-summary").textContent);
+  check("an odds rule for the default melee rule edits that row: it becomes ×3 and the default text goes", chipTexts().includes("Melee Secondary ×3 odds") && !chipTexts().includes("Melee Secondary ×0.33 odds") && chips().length === DEFAULT_ROWS.length && /1 edited/.test($("rules-summary").textContent), chipTexts().join("|") + " " + $("rules-summary").textContent);
   check("...and it is saved", (JSON.parse(win.localStorage.getItem("hd2_settings")).weights || []).some((w) => w.sel === "tag:melee" && w.scope === "secondary" && w.factor === 3), win.localStorage.getItem("hd2_settings"));
   addOdds("tag:melee", "secondary", 0.333);
   check("giving it the default number again puts the default row back", chipTexts().includes("Melee Secondary ×0.33 odds") && !chipTexts().includes("Melee Secondary ×3 odds") && $("rules-summary").textContent === "", chipTexts().join("|"));
   addOdds("cat:eagle", "strats", 0.5);
-  check("another odds rule is added as its own row", chipTexts().includes("Eagle ×0.5 odds") && chips().length === 18 && /1 added/.test($("rules-summary").textContent), chipTexts().join("|"));
+  check("another odds rule is added as its own row", chipTexts().includes("Eagle ×0.5 odds") && chips().length === DEFAULT_ROWS.length + 1 && /1 added/.test($("rules-summary").textContent), chipTexts().join("|"));
   addOdds("cat:eagle", "strats", 2);
-  check("one odds rule per selector and place: a second replaces the first", chipTexts().includes("Eagle ×2 odds") && !chipTexts().includes("Eagle ×0.5 odds") && chips().length === 18);
+  check("one odds rule per selector and place: a second replaces the first", chipTexts().includes("Eagle ×2 odds") && !chipTexts().includes("Eagle ×0.5 odds") && chips().length === DEFAULT_ROWS.length + 1);
   $("count").value = "3"; generate();
   check("builds generate with odds rules in play", cards() === 21 && errors().length === 0, cards() + " " + errors());
   addOdds("tag:fire", "all", 99);
-  check("an odds number outside 0.05 to 20 is refused", errors().some((e) => /odds rule can't be built/.test(e)) && chips().length === 18, errors());
+  check("an odds number outside 0.05 to 20 is refused", errors().some((e) => /odds rule can't be built/.test(e)) && chips().length === DEFAULT_ROWS.length + 1, errors());
   click(doc.querySelector('#require-chips .chip[title^="Your odds rule"] button'));
-  check("an odds rule can be removed", chips().length === 17, chipTexts().join("|"));
+  check("an odds rule can be removed", chips().length === DEFAULT_ROWS.length, chipTexts().join("|"));
   click(ruleChip("meleeWeight").querySelector("button"));
-  check("the default odds row can be removed and counts as off", !ruleChip("meleeWeight") && chips().length === 16 && /1 off/.test($("rules-summary").textContent), $("rules-summary").textContent);
+  check("the default odds row can be removed and counts as off", !ruleChip("meleeWeight") && chips().length === DEFAULT_ROWS.length - 1 && /1 off/.test($("rules-summary").textContent), $("rules-summary").textContent);
   click($("presets-reset"));
-  check("'Reset to system defaults' brings the odds row back", !!ruleChip("meleeWeight") && chips().length === 17, chipTexts().join("|"));
+  check("'Reset to system defaults' brings the odds row back", !!ruleChip("meleeWeight") && chips().length === DEFAULT_ROWS.length, chipTexts().join("|"));
   addOdds("cat:eagle", "strats", 2); click($("custom-clear"));
-  check("'Clear custom rules' removes the added odds rules too", chips().length === 17 && !chipTexts().some((t) => /Eagle ×/.test(t)), chipTexts().join("|"));
+  check("'Clear custom rules' removes the added odds rules too", chips().length === DEFAULT_ROWS.length && !chipTexts().some((t) => /Eagle ×/.test(t)), chipTexts().join("|"));
   check("the locked game-rules row sits between the rule chips and the Calibrate odds switch", (() => {
     const chipsEl = $("require-chips"), locked = doc.querySelector("#rules-section .rule-row.locked"), odds = $("even-odds-row");
     const follows = (a, b) => !!(a.compareDocumentPosition(b) & win.Node.DOCUMENT_POSITION_FOLLOWING);
@@ -536,7 +548,7 @@ function check(label, cond, extra) {
   const evenSwitch = () => $("even-odds");
   check("Calibrate odds is a real on / off switch under the list (on by default), not a removable row", !ruleChip("evenOdds") && evenSwitch().getAttribute("role") === "switch" && evenSwitch().checked && /rolled a bit less/.test($("odds-note").textContent), $("odds-note").textContent);
   click(evenSwitch());
-  check("switching it off changes the note, is saved as a switched-off default and shows in the summary", !evenSwitch().checked && /^Off:/.test($("odds-note").textContent) && JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules.includes("evenOdds") && /1 off/.test($("rules-summary").textContent) && chips().length === 17, $("odds-note").textContent + " " + $("rules-summary").textContent);
+  check("switching it off changes the note, is saved as a switched-off default and shows in the summary", !evenSwitch().checked && /^Off:/.test($("odds-note").textContent) && JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules.includes("evenOdds") && /1 off/.test($("rules-summary").textContent) && chips().length === DEFAULT_ROWS.length, $("odds-note").textContent + " " + $("rules-summary").textContent);
   click($("presets-reset"));
   check("'Reset to system defaults' switches it back on", evenSwitch().checked && /rolled a bit less/.test($("odds-note").textContent) && !JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules.includes("evenOdds"));
   click(evenSwitch()); click(evenSwitch());
@@ -868,9 +880,13 @@ function check(label, cond, extra) {
   check("the next ten warbonds get their title icons", (() => { const want = { "Urban Legends": "Super_Pedestrian", "Servants of Freedom": "Servant_of_Freedom", "Borderline Justice": "Super_Sheriff", "Masters of Ceremony": "Decorated_Hero", "Force of Law": "Extra_Judicial", "Control Group": "Exemplary_Subject", "Halo: ODST": "Rookie", "Dust Devils": "Burier_of_Heads", "Python Commandos": "Python_Commando", "Killzone": "Assault_Infantry" }; return Object.keys(want).every((n) => wi[n] === want[n] + "_Title_Icon.svg"); })(), JSON.stringify(wi));
   check("Redacted Regiment, Siege Breakers, Entrenched Division and Exo Experts get their title icons", wi["Redacted Regiment"] === "Redacted_Title_Icon.svg" && wi["Siege Breakers"] === "Bunker_Buster_Title_Icon.svg" && wi["Entrenched Division"] === "Mudskipper_Title_Icon.svg" && wi["Exo Experts"] === "Exosuit_Certified_Title_Icon.svg", JSON.stringify(wi));
   check("Warhammer 40k, Ironclad Democracy and Scope of Authority get their (PNG) title icons", wi["Warhammer 40k"] === "Still_Standing_Title_Icon.png" && wi["Ironclad Democracy"] === "Treadhead_Title_Icon.png" && wi["Scope of Authority"] === "thumb/Longshot_Title_Icon.png/600px-Longshot_Title_Icon.png", JSON.stringify(wi));
-  check("every warbond (and the Requisition group) now has an icon; only the shops inside Requisition don't", Object.keys(wi).filter((n) => !wi[n]).sort().join("|") === "Bridge|Engineering Bay|Hangar|Orbital Cannons|Patriotic Administration Center|Robotics Workshop", Object.keys(wi).filter((n) => !wi[n]).join("|"));
+  check("Helldrivers and Dune get their (PNG) title icons", wi["Helldrivers"] === "Helldriver_Title_Icon.png" && wi["Dune"] === "Chosen_One_Title_Icon.png", JSON.stringify(wi));
+  // a warbond that is announced but not out yet (everything in it dated after today) may still wait for its icon
+  const wbPending = (key) => { const all = win.HD2_DATA.items.concat(win.HD2_DATA.armor, win.HD2_DATA.boosters).filter((e) => e.warbond === key); return all.length > 0 && all.every((e) => e.released && e.released > TODAY); };
+  const wbNoIcon = Object.keys(wi).filter((n) => !wi[n] && !wbPending((win.HD2_DATA.warbonds.find((w) => w.name === n) || {}).key)).sort().join("|");
+  check("every warbond (and the Requisition group) now has an icon; only the shops inside Requisition don't", wbNoIcon === "Bridge|Engineering Bay|Hangar|Orbital Cannons|Patriotic Administration Center|Robotics Workshop", wbNoIcon);
   check("PNG and SVG icons share one size rule (same height)", /\.wb-icon\s*\{[^}]*height:\s*1\.15em/.test(css));
-  check("no other warbond has an icon", Object.keys(wi).filter((n) => wi[n] && !/^Requisition$|^Base Game$|^Super Citizen\/Event Rewards$|^Superstore$|^Helldivers Mobilize$|^Steeled Veterans$|^Cutting Edge$|^Democratic Detonation$|^Polar Patriots$|^Viper Commandos$|^Freedom's Flame$|^Chemical Agents$|^Truth Enforcers$|^Urban Legends$|^Servants of Freedom$|^Borderline Justice$|^Masters of Ceremony$|^Force of Law$|^Control Group$|^Halo: ODST$|^Dust Devils$|^Python Commandos$|^Killzone$|^Redacted Regiment$|^Siege Breakers$|^Entrenched Division$|^Exo Experts$|^Warhammer 40k$|^Ironclad Democracy$|^Scope of Authority$/.test(n)).length === 0);
+  check("no other warbond has an icon", Object.keys(wi).filter((n) => wi[n] && !/^Requisition$|^Base Game$|^Super Citizen\/Event Rewards$|^Superstore$|^Helldivers Mobilize$|^Steeled Veterans$|^Cutting Edge$|^Democratic Detonation$|^Polar Patriots$|^Viper Commandos$|^Freedom's Flame$|^Chemical Agents$|^Truth Enforcers$|^Urban Legends$|^Servants of Freedom$|^Borderline Justice$|^Masters of Ceremony$|^Force of Law$|^Control Group$|^Halo: ODST$|^Dust Devils$|^Python Commandos$|^Killzone$|^Redacted Regiment$|^Siege Breakers$|^Entrenched Division$|^Exo Experts$|^Warhammer 40k$|^Ironclad Democracy$|^Scope of Authority$|^Helldrivers$|^Dune$/.test(n)).length === 0);
   check("...and only Base Game's icon is recoloured", Object.keys(wi).filter((n) => /\(white\)/.test(wi[n] || "")).join() === "Base Game");
   check("if an icon fails to load the title is just the name", (() => { const n = Array.from(doc.querySelectorAll("#gear-list .wb-name")).find((x) => x.textContent === "Superstore"); n.querySelector("img").dispatchEvent(new win.Event("error")); return !n.querySelector("img") && n.textContent === "Superstore"; })());
   check("every item's T/A/I ticks use the emblems", Array.from(doc.querySelectorAll("#gear-list .fac-chk")).every((c) => { const im = c.querySelector("img.fac-icon"); return im && im.getAttribute("src").endsWith(ICON[["bug", "bot", "squid"].find((f) => c.classList.contains("fac-" + f))]); }));
@@ -1000,7 +1016,7 @@ function check(label, cond, extra) {
     // junk inside a good file is skipped by the loaders
     await importText(JSON.stringify({ app: "hd2-slopinator", version: 1, owned: { "99999": true, [idOf(AA)]: true, "x": 5 }, blocked: [99999, "junk", {}], factions: { "99999": ["bug"], [idOf(CONC)]: ["nonsense"] },
       settings: { faction: "nope", disabledRules: ["nonsense"], requirements: { "no such tag": { min: 1 } }, customRules: [{ bad: true }], weights: [{ sel: "tag:x", factor: 0 }] } }));
-    check("unknown ids, bad factions and malformed rules inside a good file are skipped", /Imported/.test($("data-msg").textContent) && itemFactions(CONC) === "bug" && doc.querySelectorAll("#require-chips .chip").length === 17 && errors().length === 0, $("data-msg").textContent + " " + doc.querySelectorAll("#require-chips .chip").length);
+    check("unknown ids, bad factions and malformed rules inside a good file are skipped", /Imported/.test($("data-msg").textContent) && itemFactions(CONC) === "bug" && doc.querySelectorAll("#require-chips .chip").length === DEFAULT_ROWS.length && errors().length === 0, $("data-msg").textContent + " " + doc.querySelectorAll("#require-chips .chip").length);
     // a file with only some sections changes only those
     await importText(JSON.stringify({ app: "hd2-slopinator", version: 1, blocked: [] }));
     check("a file with only some sections leaves the other parts alone (blocked cleared, owned list kept)", blockBtn(AA).getAttribute("aria-pressed") === "false" && gearBox(AA).checked && JSON.parse(win.localStorage.getItem("hd2_tracker"))[idOf(AA)] === true);
@@ -1300,12 +1316,12 @@ function check(label, cond, extra) {
     dom3.window.close();
     // the real bundle (nothing swapped): if images are saved, it carries them inside the file
     if (/"images": \{\n/.test(rawBundle)) {
-      const domR = new JSDOM(rawBundle, { runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" });
+      const domR = new JSDOM(onDay(rawBundle), { runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" });
       await new Promise((resolve) => domR.window.addEventListener("load", resolve));
       const dr = domR.window.document;
       const thumbs = Array.from(dr.querySelectorAll("#gear-list .gear-row:not(.x-row):not(.x-dupe) img.gear-thumb")).map((i) => i.getAttribute("src"));
       const saved = Object.keys(domR.window.HD2_DATA.images).length;
-      check("the single-file build shows every saved picture from inside the file (no network needed)", saved > 0 && thumbs.length === ACTIVE && thumbs.filter((t) => t.startsWith("data:image/")).length >= 150, thumbs.filter((t) => t.startsWith("data:image/")).length + " of " + thumbs.length + " thumbnails are embedded");
+      check("the single-file build shows every saved picture from inside the file (no network needed)", saved > 0 && thumbs.length === ACTIVE - NO_IMG.size && thumbs.filter((t) => t.startsWith("data:image/")).length >= 150, thumbs.filter((t) => t.startsWith("data:image/")).length + " of " + thumbs.length + " thumbnails are embedded");
       domR.window.close();
     }
   }
@@ -1487,6 +1503,83 @@ function check(label, cond, extra) {
   check("reset restores faction any + 1 loadout", doc.querySelector('input[name="faction"]:checked').value === "any" && $("count").value === "1");
   check("reset restores the default rows and clears added rules", chipTexts().join("|") === DEFAULT_ROWS.join("|") && JSON.parse(win.localStorage.getItem("hd2_settings")).disabledRules.length === 0);
   check("...but leaves My Gear alone", blockBtn("AC-8 Autocannon").getAttribute("aria-pressed") === "true" && $("grand-total").textContent === TOT + " / " + TOT + " items owned");
+
+  // ---- Boosters tagged vehicle (FRV Support) count towards the one-vehicle limit ----
+  {
+    const vehNames = win.HD2_DATA.items.filter((i) => i.cat === "vehicle").map((i) => i.name);
+    const vbNames = win.HD2_DATA.boosters.filter((b) => (b.tags || []).includes("vehicle")).map((b) => b.name);
+    const roll = (n) => { const out = []; for (let k = 0; k < n; k++) { generate(); out.push($("results").textContent); } return out; };
+    const mentions = (txt, names) => names.filter((n) => txt.includes(n));
+    setExtras(true);
+    $("count").value = 1;
+    const plain = roll(120);
+    check("a rolled loadout never carries a vehicle stratagem and a vehicle booster together", plain.every((t) => !(mentions(t, vehNames).length && mentions(t, vbNames).length)), plain.find((t) => mentions(t, vehNames).length && mentions(t, vbNames).length));
+    check("...and vehicle boosters do roll, as do vehicle stratagems (the check above is not empty)", plain.some((t) => mentions(t, vbNames).length) && plain.some((t) => mentions(t, vehNames).length));
+    $("lock-xbooster").value = vbNames[0];
+    const locked = roll(40);
+    check("a locked vehicle booster comes with no vehicle stratagem", locked.every((t) => t.includes(vbNames[0]) && !mentions(t, vehNames).length), locked.find((t) => mentions(t, vehNames).length));
+    // single-slot rerolls keep to it too
+    const reroll = (key) => click(doc.querySelector('#results [aria-label^="Reroll ' + key + '"]') || doc.querySelector("#results .reroll-btn"));
+    let bad = 0;
+    for (let k = 0; k < 40; k++) { generate(); doc.querySelectorAll("#results .card .reroll-btn:not([disabled])").forEach((b) => { click(b); if (mentions($("results").textContent, vehNames).length) bad++; }); }
+    check("...and rerolling its stratagem slots never brings one in", bad === 0, bad);
+    $("lock-xbooster").value = "";
+  }
+
+  // ---- Release dates: nothing dated after today shows up, then it all appears on the day ----
+  {
+    const D = win.HD2_DATA;                                   // this page ran on "everything is out"
+    const hdItems = D.items.filter((i) => i.warbond === "helldrivers"), hdArmor = D.armor.filter((a) => a.warbond === "helldrivers"), hdBoost = D.boosters.filter((b) => b.warbond === "helldrivers");
+    const dates = hdItems.concat(hdArmor, hdBoost).map((e) => e.released).filter(Boolean).sort();
+    const prev = (d) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
+    const first = dates[0], last = dates[dates.length - 1];
+    const dayOn = async (day, saved, hash) => {
+      const d = new JSDOM(bundleHtml.replace('"9999-12-31"', '"' + day + '"'), {
+        runScripts: "dangerously", pretendToBeVisual: true, url: "http://localhost/" + (hash || ""),
+        beforeParse(w) { Object.keys(saved || {}).forEach((k) => w.localStorage.setItem(k, JSON.stringify(saved[k]))); },
+      });
+      await new Promise((resolve) => d.window.addEventListener("load", resolve));
+      d.window.HTMLElement.prototype.scrollIntoView = function () {};
+      return d;
+    };
+    check("the Helldrivers warbond has gear, armor and boosters with release dates (what these checks hang on)", hdItems.length >= 2 && hdArmor.length >= 2 && hdBoost.length >= 3 && dates.length === hdItems.length + hdArmor.length + hdBoost.length && first < last, JSON.stringify(dates));
+    const NAMES = hdItems.map((i) => i.name).concat(hdArmor.map((a) => a.name), hdBoost.map((b) => b.name));
+    const before = await dayOn(prev(first), { hd2_tracker: { [hdItems[0].id]: true, "1": true }, hd2_blocked: [hdItems[1].id] }, "");
+    const bw = before.window, bd = bw.document;
+    check("the day before: none of its items, armor or boosters is in the data, and its warbond is gone",
+      !bw.HD2_DATA.items.some((i) => i.warbond === "helldrivers") && !bw.HD2_DATA.armor.some((a) => a.warbond === "helldrivers") && !bw.HD2_DATA.boosters.some((b) => b.warbond === "helldrivers") && !bw.HD2_DATA.warbonds.some((w) => w.key === "helldrivers"));
+    check("...an armor passive that other armor carries stays", bw.HD2_DATA.passives.length === D.passives.filter((p) => !D.armor.some((a) => a.passive === p.name) || D.armor.some((a) => a.passive === p.name && (!a.released || a.released <= prev(first)))).length);
+    check("...My Gear lists nothing of it and has one warbond fewer",
+      !NAMES.some((n) => bd.getElementById("gear-list").textContent.includes(n)) && bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 35,
+      bd.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length);
+    const total = (w) => w.document.getElementById("grand-total").textContent;
+    check("...and the totals leave it out", total(bw).split(" / ")[1].split(" ")[0] === String(TOT - D.items.concat(D.armor, D.boosters).filter((e) => e.released && e.released > prev(first)).length), total(bw) + " vs " + TOT);
+    bw.document.getElementById("use-extras").checked = true;
+    let leaked = null;
+    for (let k = 0; k < 25 && !leaked; k++) {
+      bd.getElementById("controls").dispatchEvent(new bw.Event("submit", { bubbles: true, cancelable: true }));
+      const txt = bd.getElementById("results").textContent;
+      leaked = NAMES.find((n) => txt.includes(n)) || null;
+    }
+    check("...25 rolls never show any of it", leaked === null, leaked);
+    bw.close();
+    const shared = await dayOn(prev(first), {}, "#l1=" + [hdItems[0].id, 0, 0, 0, 0, 0, 0].join("."));
+    check("a shared link naming an item that is not out yet says so instead of breaking", /doesn.t know about|damaged/.test(shared.window.document.getElementById("messages").textContent), shared.window.document.getElementById("messages").textContent);
+    shared.window.close();
+    // the middle day: the first boosters are out, the last one is not
+    const mid = await dayOn(last, {}, "");
+    const mw = mid.window, md = mid.window.document;
+    const lastBoost = hdBoost.filter((b) => b.released === last).map((b) => b.name), earlyBoost = hdBoost.filter((b) => b.released < last).map((b) => b.name);
+    check("a booster dated after the day stays out while the rest of the warbond is in",
+      hdItems.concat(hdArmor).every((e) => mw.HD2_DATA.items.concat(mw.HD2_DATA.armor).some((x) => x.name === e.name)) && earlyBoost.every((n) => mw.HD2_DATA.boosters.some((b) => b.name === n)) && mw.HD2_DATA.warbonds.some((w) => w.key === "helldrivers"));
+    check("...on the last release day everything is there", lastBoost.every((n) => mw.HD2_DATA.boosters.some((b) => b.name === n)) && md.querySelectorAll("#gear-list .wb-block:not(.wb-group):not(.x-sub-block)").length === 36);
+    mw.close();
+    if (hdBoost.some((b) => b.released < last)) {
+      const part = await dayOn(hdBoost.map((b) => b.released).sort()[0], {}, "");
+      check("one day in, only the boosters dated that day or earlier are out", part.window.HD2_DATA.boosters.filter((b) => b.warbond === "helldrivers").every((b) => b.released <= hdBoost.map((x) => x.released).sort()[0]));
+      part.window.close();
+    }
+  }
 
   console.log(failed ? "\n" + failed + " check(s) FAILED" : "\nAll UI checks passed");
   process.exit(failed ? 1 : 0);

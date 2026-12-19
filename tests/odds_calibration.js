@@ -4,6 +4,7 @@
 // (Engine.oddsClass). If this fails after an item or rule change, run `node tools/calibrate_odds.js --write` and rebuild.
 const assert = require("assert");
 require("../docs/gear-data.js");
+globalThis.HD2_DATA = Object.assign({}, globalThis.HD2_DATA, { items: globalThis.HD2_DATA.items.filter((i) => (i.tags || []).length > 0) });  // announced-but-blank entries are left out (see engine_rules.js)
 const HD2Engine = require("../docs/engine.js");
 const DATA = globalThis.HD2_DATA;
 const BUILDS = 20000;
